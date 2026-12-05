@@ -69,7 +69,7 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
-            HOMEASSISTANT__HOST=${{ vars.HA_HOST }}
+            HOMEASSISTANT__HOST=${{ secrets.HA_HOST }}
             HOMEASSISTANT__PORT=443
             HOMEASSISTANT__SSL=true
           secrets: |
