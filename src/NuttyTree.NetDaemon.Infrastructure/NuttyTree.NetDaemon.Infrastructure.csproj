@@ -24,8 +24,18 @@
   </ItemGroup>
 
   <Target Name="PreBuild" BeforeTargets="PrepareForBuild">
-    <Exec Command="dotnet tool update -g NetDaemon.HassModel.CodeGen" />
-    <Exec Command="nd-codegen -o ../NuttyTree.NetDaemon.Infrastructure/HomeAssistant/EntitiesAndServices.cs -ns NuttyTree.NetDaemon.Infrastructure.HomeAssistant" WorkingDirectory="..\NuttyTree.NetDaemon" />
+    <!-- Regenerate when the file is missing, or when it is older than 7 days unless NO_CODE_GEN=true -->
+    <PropertyGroup>
+      <CodeGenFile>$(MSBuildProjectDirectory)\HomeAssistant\EntitiesAndServices.cs</CodeGenFile>
+      <RunCodeGen>false</RunCodeGen>
+      <RunCodeGen Condition="!Exists('$(CodeGenFile)')">true</RunCodeGen>
+      <RunCodeGen Condition="'$(RunCodeGen)' != 'true' And '$(NO_CODE_GEN)' != 'true' And $([System.IO.File]::GetLastWriteTimeUtc('$(CodeGenFile)').Ticks) &lt; $([System.DateTime]::UtcNow.AddDays(-7).Ticks)">true</RunCodeGen>
+    </PropertyGroup>
+
+    <!-- The metadata files grow over time until generation fails, so start from scratch -->
+    <Delete Condition="'$(RunCodeGen)' == 'true'" Files="$(MSBuildProjectDirectory)\..\NuttyTree.NetDaemon\NetDaemonCodegen\EntityMetaData.json;$(MSBuildProjectDirectory)\..\NuttyTree.NetDaemon\NetDaemonCodegen\ServicesMetaData.json" />
+    <Exec Condition="'$(RunCodeGen)' == 'true'" Command="dotnet tool update -g NetDaemon.HassModel.CodeGen" />
+    <Exec Condition="'$(RunCodeGen)' == 'true'" Command="nd-codegen -o ../NuttyTree.NetDaemon.Infrastructure/HomeAssistant/EntitiesAndServices.cs -ns NuttyTree.NetDaemon.Infrastructure.HomeAssistant" WorkingDirectory="..\NuttyTree.NetDaemon" />
 
     <ItemGroup>
       <Compile Include="HomeAssistant\EntitiesAndServices.cs" Exclude="@(Compile)" />
