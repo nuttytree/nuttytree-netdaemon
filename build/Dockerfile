@@ -3,7 +3,6 @@ FROM mcr.microsoft.com/dotnet/sdk:11.0 AS builder
 ARG HOMEASSISTANT__HOST
 ARG HOMEASSISTANT__PORT
 ARG HOMEASSISTANT__SSL
-ARG HOMEASSISTANT__TOKEN
 
 ENV PATH="/root/.dotnet/tools:${PATH}"
 
@@ -11,7 +10,9 @@ COPY . /app
 
 WORKDIR /app
 
-RUN dotnet restore ./NuttyTree.NetDaemon.sln && \
+RUN --mount=type=secret,id=ha_token \
+export HOMEASSISTANT__TOKEN="$(cat /run/secrets/ha_token)" && \
+dotnet restore ./NuttyTree.NetDaemon.sln && \
 dotnet build --no-restore -c Release /p:SelfContained=false ./NuttyTree.NetDaemon.sln
 
 
