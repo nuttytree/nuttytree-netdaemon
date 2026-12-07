@@ -106,3 +106,18 @@ jobs:
             ha_token=${{ secrets.HA_TOKEN }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  # Once :latest is pushed, have nuttytree/docker-config deploy it to the NAS (its
+  # "Deploy changed stacks" workflow pulls the new image and recreates the container).
+  # DOCKER_CONFIG_DEPLOY_TOKEN: fine-grained PAT, repo nuttytree/docker-config only,
+  # "Actions: Read and write".
+  deploy:
+    name: Deploy
+    needs: container
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run docker-config's deploy for netdaemon
+        env:
+          GH_TOKEN: ${{ secrets.DOCKER_CONFIG_DEPLOY_TOKEN }}
+        run: gh workflow run deploy.yaml --repo nuttytree/docker-config --ref master -f stacks=netdaemon
