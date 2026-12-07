@@ -1,4 +1,4 @@
-using System.Text.Json.Serialization;
+﻿using System.Text.Json.Serialization;
 
 namespace NuttyTree.NetDaemon.ExternalServices.Nominatim;
 
@@ -16,4 +16,7 @@ internal sealed class NominatimPlace
 
     [JsonPropertyName("display_name")]
     public string? DisplayName { get; set; }
+
+    [JsonPropertyName("address")]
+    public NominatimAddress? Address { get; set; }
 }

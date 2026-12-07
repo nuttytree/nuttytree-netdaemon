@@ -1,6 +1,5 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 using NetDaemon.HassModel;
 using NuttyTree.NetDaemon.ExternalServices.Nominatim;
@@ -9,7 +8,7 @@ using NuttyTree.NetDaemon.Infrastructure.RateLimiting;
 
 namespace NuttyTree.NetDaemon.ExternalServices.Waze;
 
-internal sealed partial class WazeTravelTimes : IWazeTravelTimes
+internal sealed class WazeTravelTimes : IWazeTravelTimes
 {
     // Waze blocks requests to its routing servers that do not come from a browser so routes are retrieved using the
     // Home Assistant Waze Travel Time integration, which works around this.
@@ -54,25 +53,25 @@ internal sealed partial class WazeTravelTimes : IWazeTravelTimes
         }
 
         var viewbox = nearLocation == null ? null : FormatViewbox(nearLocation);
-        foreach (var query in GetSearchQueries(address))
+        foreach (var query in NominatimSearch.GetQueries(address))
         {
             List<NominatimPlace> places;
             try
             {
                 await rateLimiter.WaitAsync(NominatimRateLimiterName, NominatimDelayBetweenRequests);
-                places = await nominatimApi.SearchAsync(query, viewbox);
+                places = await nominatimApi.SearchAsync(query.Text, viewbox);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 // Callers treat a missing location as "look it up again later", so don't let one failure stop them
-                logger.LogWarning(ex, "Nominatim could not look up the location of {Address}", query);
+                logger.LogWarning(ex, "Nominatim could not look up the location of {Address}", query.Text);
                 return null;
             }
 
-            var location = ParseFirstLocation(places);
+            var location = ParseFirstLocation(query, places, nearLocation);
             if (location != null)
             {
-                logger.LogInformation("Nominatim found {LocationName} for address {Address}", location.Name, address);
+                logger.LogInformation("Nominatim found {LocationName} for address {Address} using {Query}", location.Name, address, query.Text);
                 return location;
             }
         }
@@ -151,42 +150,6 @@ internal sealed partial class WazeTravelTimes : IWazeTravelTimes
             CultureInfo.InvariantCulture,
             $"{location.Longitude - SearchAreaDegrees:0.000000},{location.Latitude + SearchAreaDegrees:0.000000},{location.Longitude + SearchAreaDegrees:0.000000},{location.Latitude - SearchAreaDegrees:0.000000}");
 
-    // Calendar locations often start with a place name Nominatim doesn't know ("Some Restaurant, 123 Main St, City, ST"),
-    // so after the full location also try it from each part that starts with a street number
-    private static IEnumerable<string> GetSearchQueries(string address)
-    {
-        var normalized = LineBreaks().Replace(address, ", ");
-        var parts = normalized.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var queries = new List<string> { string.Join(", ", parts) };
-        for (var i = 1; i < parts.Length; i++)
-        {
-            if (char.IsDigit(parts[i][0]))
-            {
-                queries.Add(string.Join(", ", parts.Skip(i)));
-            }
-        }
-
-        return queries.Distinct(StringComparer.OrdinalIgnoreCase);
-    }
-
-    private static AddressLocation? ParseFirstLocation(List<NominatimPlace>? places)
-    {
-        foreach (var place in places ?? [])
-        {
-            if (double.TryParse(place.Latitude, NumberStyles.Float, CultureInfo.InvariantCulture, out var latitude)
-                && double.TryParse(place.Longitude, NumberStyles.Float, CultureInfo.InvariantCulture, out var longitude))
-            {
-                return new AddressLocation
-                {
-                    Name = string.IsNullOrEmpty(place.Name) ? place.DisplayName : place.Name,
-                    Location = new LocationCoordinates { Latitude = latitude, Longitude = longitude },
-                };
-            }
-        }
-
-        return null;
-    }
-
     private static TravelTime? GetFastestRoute(JsonElement? response)
     {
         if (response?.ValueKind != JsonValueKind.Object
@@ -216,6 +179,28 @@ internal sealed partial class WazeTravelTimes : IWazeTravelTimes
         return fastest;
     }
 
-    [GeneratedRegex(@"\s*[\r\n]+\s*")]
-    private static partial Regex LineBreaks();
+    private AddressLocation? ParseFirstLocation(NominatimQuery query, List<NominatimPlace>? places, LocationCoordinates? nearLocation)
+    {
+        foreach (var place in places ?? [])
+        {
+            if (double.TryParse(place.Latitude, NumberStyles.Float, CultureInfo.InvariantCulture, out var latitude)
+                && double.TryParse(place.Longitude, NumberStyles.Float, CultureInfo.InvariantCulture, out var longitude))
+            {
+                var coordinates = new LocationCoordinates { Latitude = latitude, Longitude = longitude };
+                if (!NominatimSearch.IsAcceptable(query, place, nearLocation, coordinates))
+                {
+                    logger.LogInformation("Ignoring Nominatim result {DisplayName} for {Query} because it is not in the expected area", place.DisplayName, query.Text);
+                    continue;
+                }
+
+                return new AddressLocation
+                {
+                    Name = string.IsNullOrEmpty(place.Name) ? place.DisplayName : place.Name,
+                    Location = coordinates,
+                };
+            }
+        }
+
+        return null;
+    }
 }
