@@ -16,7 +16,12 @@ dotnet restore ./NuttyTree.NetDaemon.sln && \
 dotnet build --no-restore -c Release /p:SelfContained=false ./NuttyTree.NetDaemon.sln
 
 
-FROM builder AS publisher
+FROM builder AS tester
+
+RUN dotnet test --solution ./NuttyTree.NetDaemon.sln --no-build -c Release /p:SelfContained=false
+
+
+FROM tester AS publisher
 
 RUN dotnet publish --no-build --self-contained false -c Release -o out ./src/NuttyTree.NetDaemon/NuttyTree.NetDaemon.csproj
 
