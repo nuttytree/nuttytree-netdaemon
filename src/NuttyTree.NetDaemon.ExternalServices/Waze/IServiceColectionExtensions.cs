@@ -11,7 +11,7 @@ public static class IServiceColectionExtensions
     {
         // Addresses are geocoded with OpenStreetMap Nominatim because Waze's address search no longer accepts
         // requests that don't come from a browser. Nominatim requires a User-Agent that identifies the application.
-        services.AddRefitGeneratedClient<INominatimApi>()
+        services.AddRefitGeneratedClient<INominatimApi>(NominatimJsonContext.Default)
             .AddDefaultRetryPolicy()
             .ConfigureHttpClient(client =>
             {
