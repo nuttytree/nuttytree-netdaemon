@@ -28,14 +28,6 @@ internal sealed class ElectronicsTimeApp : IDisposable
 
     private readonly TodoEntity maysonsToDoList;
 
-    private readonly TodoEntity maysonsOptionalToDoList;
-
-    private readonly TodoEntity maysonsReviewList;
-
-    private readonly TodoEntity maysonsOptionalReviewList;
-
-    private readonly string? chrisUserId;
-
     private readonly List<IDisposable> toDoListUpdateTriggers = [];
 
     private readonly List<IDisposable> taskTriggers = [];
@@ -57,14 +49,7 @@ internal sealed class ElectronicsTimeApp : IDisposable
         this.logger = logger;
 
         maysonsToDoList = homeAssistantEntities.Todo.Mayson;
-        maysonsOptionalToDoList = homeAssistantEntities.Todo.MaysonOptional;
-        maysonsReviewList = homeAssistantEntities.Todo.MaysonReview;
-        maysonsOptionalReviewList = homeAssistantEntities.Todo.MaysonOptionalReview;
-        chrisUserId = homeAssistantEntities.Person.Chris.Attributes?.UserId;
         toDoListUpdateTriggers.Add(maysonsToDoList.StateChanges().SubscribeAsync(HandleToDoListChangeAsync));
-        toDoListUpdateTriggers.Add(maysonsOptionalToDoList.StateChanges().SubscribeAsync(HandleToDoListChangeAsync));
-        toDoListUpdateTriggers.Add(maysonsReviewList.StateChanges().SubscribeAsync(HandleReviewListChangeAsync));
-        toDoListUpdateTriggers.Add(maysonsOptionalReviewList.StateChanges().SubscribeAsync(HandleReviewListChangeAsync));
 
         updateToDoListTask = taskScheduler.CreateTriggerableSelfSchedulingTask(UpdateToDoListAsync, TimeSpan.FromSeconds(30));
 
@@ -74,15 +59,6 @@ internal sealed class ElectronicsTimeApp : IDisposable
             UpdateTaskTriggers();
             updateToDoListTask.Trigger();
         })!);
-
-        // If Mayson's mode is changed by a person other than Chris change it to Restricted
-        homeAssistantEntities.InputSelect.MaysonElectronicsMode.StateChanges().Subscribe(c =>
-        {
-            if (c.New?.Context?.UserId != null && c.New.Context.UserId != chrisUserId)
-            {
-                c.Entity.SelectOption("Restricted");
-            }
-        });
     }
 
     public void Dispose()
@@ -132,22 +108,8 @@ internal sealed class ElectronicsTimeApp : IDisposable
 
             foreach (var completedItem in completedItems)
             {
-                var incompleteItem = incompleteItems.GetValueOrDefault(completedItem.Uid, new ToDoListItemEntity
+                if (incompleteItems.TryGetValue(completedItem.Uid, out var incompleteItem))
                 {
-                    Uid = completedItem.Uid,
-                    Name = completedItem.Summary,
-                });
-
-                if (stateChange.New?.Context?.UserId == chrisUserId)
-                {
-                    dbContext.ToDoListItems.Remove(incompleteItem);
-                }
-                else
-                {
-                    var reviewItem = todoList.EntityId == maysonsToDoList.EntityId
-                        ? await maysonsReviewList.AddItemAsync($"{incompleteItem.Name}", description: $"{DateTime.Now:ddd h:mm tt}")
-                        : await maysonsOptionalReviewList.AddItemAsync($"{incompleteItem.Name}", description: "{DateTime.Now:ddd h:mm tt}");
-                    incompleteItem.ReviewUid = reviewItem.Uid;
                     incompleteItem.CompletedAt = DateTime.UtcNow;
                 }
 
@@ -157,58 +119,6 @@ internal sealed class ElectronicsTimeApp : IDisposable
             await dbContext.SaveChangesAsync();
 
             updateToDoListTask.Trigger();
-        }
-    }
-
-    private async Task HandleReviewListChangeAsync(StateChange<TodoEntity, EntityState<TodoAttributes>> stateChange)
-    {
-        if (!OpenItemCountDecreased(stateChange))
-        {
-            return;
-        }
-
-        var reviewList = stateChange.Entity;
-        var reviewedItems = await reviewList.GetItemsAsync(ToDoListItemStatus.completed);
-        if (reviewedItems.Count > 0)
-        {
-            using var scope = serviceScopeFactory.CreateScope();
-            var dbContext = scope.ServiceProvider.GetRequiredService<NuttyDbContext>();
-
-            var unreviewedItems = await dbContext.ToDoListItems
-                .Where(t => t.ReviewUid != null && reviewedItems.Select(c => c.Uid).Contains(t.ReviewUid.Value))
-                .ToDictionaryAsync(t => t.ReviewUid!.Value);
-
-            foreach (var reviewedItem in reviewedItems)
-            {
-                if (unreviewedItems.TryGetValue(reviewedItem.Uid, out var unreviewedItem)
-                    && unreviewedItem.MinutesEarned > 0
-                    && stateChange.New?.Context?.UserId == chrisUserId)
-                {
-                    homeAssistantEntities.Counter.MaysonElectronicsTime.Increase(unreviewedItem.MinutesEarned);
-                    logger.LogInformation(
-                        "Added {EarnedMinutes} minutes to Mayson's time for completing to do list item {ToDoListItem}",
-                        unreviewedItem.MinutesEarned,
-                        unreviewedItem.Name);
-                }
-
-                if (stateChange.New?.Context?.UserId == chrisUserId)
-                {
-                    reviewList.RemoveItem(reviewedItem.Uid);
-                }
-                else
-                {
-                    reviewList.UpdateItem(reviewedItem.Uid, status: ToDoListItemStatus.needs_action);
-                    homeAssistantEntities.Counter.MaysonElectronicsTime.Increase(-5);
-                    logger.LogInformation(
-                        "Removed 5 minutes from Mayson's time for trying to mark to do list item {ToDoListItem} as reviewed",
-                        reviewedItem.Summary);
-                    if (unreviewedItem?.MinutesEarned > 0)
-                    {
-                        unreviewedItem.MinutesEarned = 0;
-                        await dbContext.SaveChangesAsync();
-                    }
-                }
-            }
         }
     }
 
@@ -251,19 +161,19 @@ internal sealed class ElectronicsTimeApp : IDisposable
 
     private async Task AddNewToDoListItemsAsync(NuttyDbContext dbContext, DateTime utcNow, CancellationToken cancellationToken)
     {
-        var dueItemsByList = options.CurrentValue.ToDoListItems
+        var dueItems = options.CurrentValue.ToDoListItems
             .Where(r => r.NextOccurrence.HasValue && r.NextOccurrence <= utcNow)
-            .GroupBy(r => r.IsOptional);
-
-        foreach (var dueItems in dueItemsByList)
+            .ToList();
+        if (dueItems.Count == 0)
         {
-            var toDoList = dueItems.Key ? maysonsOptionalToDoList : maysonsToDoList;
-            var currentItems = await toDoList.GetItemsAsync(ToDoListItemStatus.needs_action);
-            var currentItemNames = currentItems.Select(c => c.Summary).ToHashSet();
-            foreach (var recurringItem in dueItems)
-            {
-                await AddNewToDoListItemAsync(recurringItem, dbContext, currentItemNames, cancellationToken);
-            }
+            return;
+        }
+
+        var currentItems = await maysonsToDoList.GetItemsAsync(ToDoListItemStatus.needs_action);
+        var currentItemNames = currentItems.Select(c => c.Summary).ToHashSet();
+        foreach (var recurringItem in dueItems)
+        {
+            await AddNewToDoListItemAsync(recurringItem, dbContext, currentItemNames, cancellationToken);
         }
     }
 
@@ -317,11 +227,7 @@ internal sealed class ElectronicsTimeApp : IDisposable
         HashSet<string>? currentItemNames = null,
         CancellationToken cancellationToken = default)
     {
-        var toDoList = recurringToDoListItem.IsOptional
-            ? maysonsOptionalToDoList
-            : maysonsToDoList;
-
-        currentItemNames ??= (await toDoList.GetItemsAsync(ToDoListItemStatus.needs_action)).Select(c => c.Summary).ToHashSet();
+        currentItemNames ??= (await maysonsToDoList.GetItemsAsync(ToDoListItemStatus.needs_action)).Select(c => c.Summary).ToHashSet();
         if (currentItemNames.Contains(recurringToDoListItem.Name))
         {
             // The previous occurrence is still on the list so there is nothing to add, but the occurrence must be
@@ -331,15 +237,11 @@ internal sealed class ElectronicsTimeApp : IDisposable
         }
 
         var utcNow = DateTime.UtcNow;
-        var createdItem = await toDoList.AddItemAsync(
-            recurringToDoListItem.Name,
-            description: recurringToDoListItem.MinutesEarned > 0 ? $"{recurringToDoListItem.MinutesEarned} Minutes" : null,
-            cancellationToken: cancellationToken);
+        var createdItem = await maysonsToDoList.AddItemAsync(recurringToDoListItem.Name, cancellationToken: cancellationToken);
         dbContext.Add(new ToDoListItemEntity
         {
             Uid = createdItem.Uid,
             Name = createdItem.Summary,
-            MinutesEarned = recurringToDoListItem.MinutesEarned,
             CreatedAt = utcNow,
             ExpiresAt = recurringToDoListItem.ExpiresAfter.HasValue
                 ? (recurringToDoListItem.NextOccurrence ?? utcNow) + recurringToDoListItem.ExpiresAfter
