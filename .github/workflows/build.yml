@@ -60,14 +60,44 @@ jobs:
             type=sha,format=long
             type=raw,value=latest,enable={{is_default_branch}}
 
-      # PRs build only (the build runs nd-codegen against Home Assistant); pushes to master publish.
-      - uses: docker/build-push-action@v7
+      # Three steps share the buildx layer cache, so nothing is built twice but failures are easy to tell apart.
+      - name: Build (restore, codegen, compile)
+        uses: docker/build-push-action@v7
         with:
+          target: builder
           context: .
           file: build/Dockerfile
+          build-args: |
+            HOMEASSISTANT__HOST=${{ secrets.HA_HOST }}
+            HOMEASSISTANT__PORT=443
+            HOMEASSISTANT__SSL=true
+          secrets: |
+            ha_token=${{ secrets.HA_TOKEN }}
+          cache-from: type=gha
+
+      - name: Test
+        uses: docker/build-push-action@v7
+        with:
+          target: tester
+          context: .
+          file: build/Dockerfile
+          build-args: |
+            HOMEASSISTANT__HOST=${{ secrets.HA_HOST }}
+            HOMEASSISTANT__PORT=443
+            HOMEASSISTANT__SSL=true
+          secrets: |
+            ha_token=${{ secrets.HA_TOKEN }}
+          cache-from: type=gha
+
+      # PRs build only; pushes to master publish.
+      - name: Image
+        uses: docker/build-push-action@v7
+        with:
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          context: .
+          file: build/Dockerfile
           build-args: |
             HOMEASSISTANT__HOST=${{ secrets.HA_HOST }}
             HOMEASSISTANT__PORT=443
