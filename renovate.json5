@@ -3,12 +3,17 @@
 // Renovate runs on the NAS (nuttytree/docker-config, stacks/renovate), once an hour at :30.
 // Status of everything it tracks: the "Dependency Dashboard" issue in this repo.
 //
-//   patch  -> one PR for all of them, auto-merged in the 02:30 run once Build passes
-//   minor  -> one PR for all of them, merged by hand
-//   major  -> one PR per package (or per monorepo, e.g. all NetDaemon.* together), by hand
+//   patch, digest -> one PR for all of them, auto-merged in the 02:30 run once Build passes
+//   minor         -> one PR for all of them, merged by hand
+//   major         -> one PR per package (or per monorepo, e.g. all NetDaemon.* together), by hand
 {
   $schema: 'https://docs.renovatebot.com/renovate-schema.json',
-  extends: ['config:recommended'],
+  extends: [
+    'config:recommended',
+    // Base images are tag@sha256:…, so a re-pushed 11.0 (each .NET patch release) comes
+    // through as a digest update instead of slipping into the next build unseen.
+    'docker:pinDigests',
+  ],
   timezone: 'America/Chicago',
 
   // A package with both a patch and a minor available goes into both PRs, so its patch
@@ -17,8 +22,8 @@
   prHourlyLimit: 0,
   prConcurrentLimit: 0,
 
-  // Renovate merges the PR itself, during automergeSchedule, once the Build workflow has
-  // passed, rather than using GitHub auto-merge (needs branch protection to wait for checks).
+  // Renovate merges the PR itself, during automergeSchedule, once Build has passed. GitHub
+  // auto-merge would merge as soon as checks pass, ignoring the schedule.
   platformAutomerge: false,
 
   packageRules: [
@@ -31,15 +36,14 @@
     {
       // Merging pushes to master, which builds :latest and deploys it to the NAS, so this
       // is also when patch updates roll out.
-      description: 'All patch updates in one PR, auto-merged in the 02:30 run',
-      matchUpdateTypes: ['patch'],
+      description: 'All patch and digest updates in one PR, auto-merged in the 02:30 run',
+      matchUpdateTypes: ['patch', 'digest'],
       groupName: 'all patch updates',
       groupSlug: 'all-patch',
       automerge: true,
       automergeSchedule: ['* 2 * * *'], // any time in the 2 AM hour; Renovate runs at :30
-      // Don't rebase just because master moved on (that reruns Build and can push the merge
-      // past the 2 AM hour); only on a real conflict.
-      rebaseWhen: 'conflicted',
+      // The master ruleset only merges PRs that are up to date with master, so this keeps the
+      // default rebaseWhen ('auto'): Renovate rebases an auto-merge PR whenever it falls behind.
     },
   ],
 }
