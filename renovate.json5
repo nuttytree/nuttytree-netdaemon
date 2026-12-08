@@ -1,0 +1,45 @@
+// Renovate config: opens PRs for new versions of NuGet packages, dotnet tools, the
+// Dockerfile base images and GitHub Actions.
+// Renovate runs on the NAS (nuttytree/docker-config, stacks/renovate), once an hour at :30.
+// Status of everything it tracks: the "Dependency Dashboard" issue in this repo.
+//
+//   patch  -> one PR for all of them, auto-merged in the 02:30 run once Build passes
+//   minor  -> one PR for all of them, merged by hand
+//   major  -> one PR per package (or per monorepo, e.g. all NetDaemon.* together), by hand
+{
+  $schema: 'https://docs.renovatebot.com/renovate-schema.json',
+  extends: ['config:recommended'],
+  timezone: 'America/Chicago',
+
+  // A package with both a patch and a minor available goes into both PRs, so its patch
+  // still auto-merges.
+  separateMinorPatch: true,
+  prHourlyLimit: 0,
+  prConcurrentLimit: 0,
+
+  // Renovate merges the PR itself, during automergeSchedule, once the Build workflow has
+  // passed, rather than using GitHub auto-merge (needs branch protection to wait for checks).
+  platformAutomerge: false,
+
+  packageRules: [
+    {
+      description: 'All minor updates in one PR',
+      matchUpdateTypes: ['minor'],
+      groupName: 'all minor updates',
+      groupSlug: 'all-minor',
+    },
+    {
+      // Merging pushes to master, which builds :latest and deploys it to the NAS, so this
+      // is also when patch updates roll out.
+      description: 'All patch updates in one PR, auto-merged in the 02:30 run',
+      matchUpdateTypes: ['patch'],
+      groupName: 'all patch updates',
+      groupSlug: 'all-patch',
+      automerge: true,
+      automergeSchedule: ['* 2 * * *'], // any time in the 2 AM hour; Renovate runs at :30
+      // Don't rebase just because master moved on (that reruns Build and can push the merge
+      // past the 2 AM hour); only on a real conflict.
+      rebaseWhen: 'conflicted',
+    },
+  ],
+}
