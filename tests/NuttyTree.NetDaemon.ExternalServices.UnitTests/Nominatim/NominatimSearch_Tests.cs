@@ -3,7 +3,7 @@ using NuttyTree.NetDaemon.ExternalServices.Nominatim;
 using NuttyTree.NetDaemon.ExternalServices.Waze.Models;
 using Xunit;
 
-namespace NuttyTree.NetDaemon.Application.UnitTests.Nominatim;
+namespace NuttyTree.NetDaemon.ExternalServices.UnitTests.Nominatim;
 
 public class NominatimSearch_Tests
 {

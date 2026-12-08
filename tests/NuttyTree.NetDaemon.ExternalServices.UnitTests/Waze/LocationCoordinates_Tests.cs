@@ -1,0 +1,46 @@
+#nullable enable
+
+using System.Text.Json;
+using NuttyTree.NetDaemon.ExternalServices.Waze.Models;
+using Xunit;
+
+namespace NuttyTree.NetDaemon.ExternalServices.UnitTests.Waze;
+
+public class LocationCoordinates_Tests
+{
+    [Fact]
+    public void Equals_SameCoordinates_AreEqualWithSameHashCode()
+    {
+        var first = new LocationCoordinates { Latitude = 44.5, Longitude = -93.5 };
+        var second = new LocationCoordinates { Latitude = 44.5, Longitude = -93.5 };
+
+        Assert.True(first.Equals(second));
+        Assert.True(first.Equals((object)second));
+        Assert.Equal(first.GetHashCode(), second.GetHashCode());
+    }
+
+    [Fact]
+    public void Equals_DifferentCoordinatesOrNull_AreNotEqual()
+    {
+        var location = new LocationCoordinates { Latitude = 44.5, Longitude = -93.5 };
+
+        Assert.False(location.Equals(new LocationCoordinates { Latitude = 44.5, Longitude = -93.6 }));
+        Assert.False(location.Equals((LocationCoordinates?)null));
+        Assert.False(location.Equals("not coordinates"));
+    }
+
+    [Fact]
+    public void Empty_IsZeroZero()
+    {
+        Assert.Equal(new LocationCoordinates(), LocationCoordinates.Empty);
+    }
+
+    [Fact]
+    public void Json_UsesLatAndLonNames()
+    {
+        var location = JsonSerializer.Deserialize<LocationCoordinates>("""{"lat": 1.5, "lon": -2.5}""")!;
+
+        Assert.Equal(1.5, location.Latitude);
+        Assert.Equal(-2.5, location.Longitude);
+    }
+}
