@@ -22,8 +22,8 @@
   prHourlyLimit: 0,
   prConcurrentLimit: 0,
 
-  // Renovate merges the PR itself, during automergeSchedule, once the Build workflow has
-  // passed, rather than using GitHub auto-merge (needs branch protection to wait for checks).
+  // Renovate merges the PR itself, during automergeSchedule, once Build has passed. GitHub
+  // auto-merge would merge as soon as checks pass, ignoring the schedule.
   platformAutomerge: false,
 
   packageRules: [
@@ -42,9 +42,8 @@
       groupSlug: 'all-patch',
       automerge: true,
       automergeSchedule: ['* 2 * * *'], // any time in the 2 AM hour; Renovate runs at :30
-      // Don't rebase just because master moved on (that reruns Build and can push the merge
-      // past the 2 AM hour); only on a real conflict.
-      rebaseWhen: 'conflicted',
+      // The master ruleset only merges PRs that are up to date with master, so this keeps the
+      // default rebaseWhen ('auto'): Renovate rebases an auto-merge PR whenever it falls behind.
     },
   ],
 }
