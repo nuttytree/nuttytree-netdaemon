@@ -192,29 +192,46 @@ internal sealed class AppointmentRemindersApp : IDisposable
                         reminderToUpdate.Appointment.Summary,
                         reminderToUpdate.Appointment.StartDateTime);
 
-                    if (!reminderToUpdate.Appointment.HasLocationCoordinates())
+                    var appointment = reminderToUpdate.Appointment;
+                    if (!appointment.HasLocationCoordinates() && appointment.CanLookUpLocation())
                     {
-                        var location = (await wazeTravelTimes.GetAddressLocationFromAddressAsync(reminderToUpdate.Appointment.Location, options.HomeLocation))?.Location;
+                        appointment.LocationLookupAttempts++;
+                        appointment.LastLocationLookup = DateTime.UtcNow;
+                        var location = (await wazeTravelTimes.GetAddressLocationFromAddressAsync(appointment.Location, options.HomeLocation))?.Location;
                         if (location != null)
                         {
-                            reminderToUpdate.Appointment.SetLocationCoordinates(location);
+                            appointment.SetLocationCoordinates(location);
                         }
                     }
 
-                    var travelTime = !reminderToUpdate.Appointment.HasLocationCoordinates()
-                        ? null
-                        : reminderToUpdate.GetLocationCoordinates().Equals(options.HomeLocation)
+                    if (!appointment.HasLocationCoordinates())
+                    {
+                        if (appointment.LocationLookupAttempts >= MaxLocationLookupAttempts)
+                        {
+                            logger.LogWarning(
+                                "Giving up finding the location {AppointmentLocation} for appointment {AppointmentSummary} after {Attempts} attempts, using the default travel time",
+                                appointment.Location,
+                                appointment.Summary,
+                                appointment.LocationLookupAttempts);
+                        }
+
+                        reminderToUpdate.SetLocationNotFound();
+                    }
+                    else
+                    {
+                        var travelTime = reminderToUpdate.GetLocationCoordinates().Equals(options.HomeLocation)
                             ? new TravelTime(0, 0)
                             : await wazeTravelTimes.GetTravelTimeAsync(options.HomeLocation, reminderToUpdate.GetLocationCoordinates(), reminderToUpdate.GetArriveDateTime(), reminderToUpdate.TravelMinutes);
 
-                    // If a Scouts appointment is more than 25 miles away it is pretty sure bet we are meeting at the Church so update the location and re-calculate the travel time
-                    if (reminderToUpdate.Appointment.Calendar == ScoutsCalendarEntityId && travelTime?.Miles > 25)
-                    {
-                        reminderToUpdate.Appointment.SetLocationCoordinates(DefaultScoutsLocation);
-                        travelTime = await wazeTravelTimes.GetTravelTimeAsync(options.HomeLocation, DefaultScoutsLocation, reminderToUpdate.GetArriveDateTime(), reminderToUpdate.TravelMinutes);
-                    }
+                        // If a Scouts appointment is more than 25 miles away it is pretty sure bet we are meeting at the Church so update the location and re-calculate the travel time
+                        if (appointment.Calendar == ScoutsCalendarEntityId && travelTime?.Miles > 25)
+                        {
+                            appointment.SetLocationCoordinates(DefaultScoutsLocation);
+                            travelTime = await wazeTravelTimes.GetTravelTimeAsync(options.HomeLocation, DefaultScoutsLocation, reminderToUpdate.GetArriveDateTime(), reminderToUpdate.TravelMinutes);
+                        }
 
-                    reminderToUpdate.SetTravelTime(travelTime, options);
+                        reminderToUpdate.SetTravelTime(travelTime, options);
+                    }
                 }
                 else
                 {

@@ -52,5 +52,9 @@ public sealed class AppointmentEntity
 
     public double? Longitude { get; set; }
 
+    public int LocationLookupAttempts { get; set; }
+
+    public DateTime? LastLocationLookup { get; set; }
+
     public ICollection<AppointmentReminderEntity> Reminders { get; set; } = new List<AppointmentReminderEntity>();
 }

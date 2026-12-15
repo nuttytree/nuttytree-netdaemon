@@ -161,6 +161,35 @@ public class AppointmentReminderEntityExtensions_Tests
     }
 
     [Fact]
+    public void SetLocationNotFound_AttemptsRemaining_RetriesAnHourAfterTheLastLookupAndAnnouncesWithTheDefault()
+    {
+        var reminder = CreateReminder(leadMinutes: 0);
+        reminder.NextAnnouncementType = 30;
+        var lastLookup = DateTime.UtcNow.AddMinutes(-10);
+        reminder.Appointment.LocationLookupAttempts = 2;
+        reminder.Appointment.LastLocationLookup = lastLookup;
+
+        reminder.SetLocationNotFound();
+
+        Assert.Equal(lastLookup.AddMinutes(60), reminder.NextTravelTimeUpdate);
+        Assert.Equal(Start.AddMinutes(-15 - 30), reminder.NextAnnouncement);
+    }
+
+    [Fact]
+    public void SetLocationNotFound_AttemptsExhausted_StopsRetryingButStillAnnounces()
+    {
+        var reminder = CreateReminder(leadMinutes: 0);
+        reminder.NextAnnouncementType = 30;
+        reminder.Appointment.LocationLookupAttempts = 5;
+        reminder.Appointment.LastLocationLookup = DateTime.UtcNow;
+
+        reminder.SetLocationNotFound();
+
+        Assert.Null(reminder.NextTravelTimeUpdate);
+        Assert.Equal(Start.AddMinutes(-15 - 30), reminder.NextAnnouncement);
+    }
+
+    [Fact]
     public void SetTravelTime_TooFarAway_CancelsTheReminder()
     {
         var reminder = CreateReminder();
