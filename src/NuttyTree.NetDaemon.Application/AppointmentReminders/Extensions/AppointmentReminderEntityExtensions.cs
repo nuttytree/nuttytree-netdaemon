@@ -59,6 +59,16 @@ internal static class AppointmentReminderEntityExtensions
         }
     }
 
+    public static void SetLocationNotFound(this AppointmentReminderEntity reminder)
+    {
+        // Announce based on the default travel time and look for the location again later, unless we have already given up
+        var appointment = reminder.Appointment;
+        reminder.NextTravelTimeUpdate = appointment.LocationLookupAttempts < MaxLocationLookupAttempts
+            ? (appointment.LastLocationLookup ?? DateTime.UtcNow).AddMinutes(LocationLookupRetryMinutes)
+            : null;
+        reminder.SetNextAnnouncementDateTime();
+    }
+
     public static void SetDefaultAnnouncementTypes(this AppointmentReminderEntity reminder, params int[] announcementTypes)
     {
         reminder.AnnouncementTypes ??= string.Join(',', announcementTypes);

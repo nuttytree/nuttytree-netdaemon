@@ -152,6 +152,10 @@ internal static class AppointmentEntityExtensions
             && appointment.Longitude.HasValue
             && !appointment.GetLocationCoordinates().Equals(LocationCoordinates.Empty);
 
+    public static bool CanLookUpLocation(this AppointmentEntity appointment)
+        => appointment.LocationLookupAttempts < MaxLocationLookupAttempts
+            && (appointment.LastLocationLookup == null || appointment.LastLocationLookup <= DateTime.UtcNow.AddMinutes(-LocationLookupRetryMinutes));
+
     public static LocationCoordinates GetLocationCoordinates(this AppointmentEntity appointment)
     {
         return new LocationCoordinates

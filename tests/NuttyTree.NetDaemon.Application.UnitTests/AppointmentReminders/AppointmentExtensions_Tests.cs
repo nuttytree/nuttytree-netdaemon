@@ -176,6 +176,42 @@ public class AppointmentExtensions_Tests
         Assert.True(appointment.HasLocationCoordinates());
     }
 
+    [Fact]
+    public void CanLookUpLocation_NeverLookedUp_IsTrue()
+    {
+        Assert.True(CreateEntity().CanLookUpLocation());
+    }
+
+    [Fact]
+    public void CanLookUpLocation_LookedUpLessThanAnHourAgo_IsFalse()
+    {
+        var appointment = CreateEntity();
+        appointment.LocationLookupAttempts = 1;
+        appointment.LastLocationLookup = DateTime.UtcNow.AddMinutes(-30);
+
+        Assert.False(appointment.CanLookUpLocation());
+    }
+
+    [Fact]
+    public void CanLookUpLocation_LookedUpAnHourAgo_IsTrue()
+    {
+        var appointment = CreateEntity();
+        appointment.LocationLookupAttempts = 1;
+        appointment.LastLocationLookup = DateTime.UtcNow.AddMinutes(-61);
+
+        Assert.True(appointment.CanLookUpLocation());
+    }
+
+    [Fact]
+    public void CanLookUpLocation_FiveAttemptsMade_IsFalseEvenAfterAnHour()
+    {
+        var appointment = CreateEntity();
+        appointment.LocationLookupAttempts = 5;
+        appointment.LastLocationLookup = DateTime.UtcNow.AddHours(-5);
+
+        Assert.False(appointment.CanLookUpLocation());
+    }
+
     private static AppointmentEntity CreateEntity(
         string id = "id",
         string calendar = "calendar.family",

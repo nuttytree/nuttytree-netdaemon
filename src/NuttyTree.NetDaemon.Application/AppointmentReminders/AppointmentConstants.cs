@@ -17,6 +17,11 @@ internal static class AppointmentConstants
     // Used to time announcements when the travel time could not be determined, most places we go are fairly close
     public const int DefaultTravelMinutes = 15;
 
+    // When an address can't be found, retry a few times in case the map data changes, then give up and keep using the default travel time
+    public const int MaxLocationLookupAttempts = 5;
+
+    public const int LocationLookupRetryMinutes = 60;
+
     public static readonly LocationCoordinates RidgewoodChurchLocation = new() { Latitude = 44.923126220703125, Longitude = -93.50469207763672 };
 
     public static readonly LocationCoordinates DefaultScoutsLocation = new() { Latitude = 44.83056640625, Longitude = -93.43046569824219 };
