@@ -1,6 +1,6 @@
 ﻿using System.Text.Json.Serialization;
 
-namespace NuttyTree.NetDaemon.ExternalServices.Waze.Models;
+namespace NuttyTree.NetDaemon.Infrastructure.HomeAssistant.Models;
 
 public sealed class LocationCoordinates : IEquatable<LocationCoordinates>
 {
