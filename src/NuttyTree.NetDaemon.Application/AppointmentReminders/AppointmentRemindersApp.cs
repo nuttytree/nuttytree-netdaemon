@@ -7,12 +7,12 @@ using NuttyTree.NetDaemon.Application.Announcements.Models;
 using NuttyTree.NetDaemon.Application.AppointmentReminders.Extensions;
 using NuttyTree.NetDaemon.Application.AppointmentReminders.Models;
 using NuttyTree.NetDaemon.Application.AppointmentReminders.Options;
-using NuttyTree.NetDaemon.ExternalServices.Waze;
-using NuttyTree.NetDaemon.ExternalServices.Waze.Models;
+using NuttyTree.NetDaemon.ExternalServices.Nominatim;
 using NuttyTree.NetDaemon.Infrastructure.Database;
 using NuttyTree.NetDaemon.Infrastructure.Database.Entities;
 using NuttyTree.NetDaemon.Infrastructure.HomeAssistant;
 using NuttyTree.NetDaemon.Infrastructure.HomeAssistant.Extensions;
+using NuttyTree.NetDaemon.Infrastructure.HomeAssistant.Models;
 using NuttyTree.NetDaemon.Infrastructure.Scheduler;
 using static NuttyTree.NetDaemon.Application.AppointmentReminders.AppointmentConstants;
 
@@ -29,7 +29,9 @@ internal sealed class AppointmentRemindersApp : IDisposable
 
     private readonly IEntities homeAssistantEntities;
 
-    private readonly IWazeTravelTimes wazeTravelTimes;
+    private readonly IAddressGeocoder addressGeocoder;
+
+    private readonly IGoogleTravelTimes googleTravelTimes;
 
     private readonly IAnnouncementsService announcementsService;
 
@@ -52,7 +54,8 @@ internal sealed class AppointmentRemindersApp : IDisposable
         ITaskScheduler taskScheduler,
         IServiceScopeFactory serviceScopeFactory,
         IEntities homeAssistantEntities,
-        IWazeTravelTimes wazeTravelTimes,
+        IAddressGeocoder addressGeocoder,
+        IGoogleTravelTimes googleTravelTimes,
         IAnnouncementsService announcementsService,
         IHaContext haContext,
         IServices homeAssistantServices,
@@ -63,7 +66,8 @@ internal sealed class AppointmentRemindersApp : IDisposable
         this.taskScheduler = taskScheduler;
         this.serviceScopeFactory = serviceScopeFactory;
         this.homeAssistantEntities = homeAssistantEntities;
-        this.wazeTravelTimes = wazeTravelTimes;
+        this.addressGeocoder = addressGeocoder;
+        this.googleTravelTimes = googleTravelTimes;
         this.announcementsService = announcementsService;
         this.homeAssistantServices = homeAssistantServices;
         applicationStopping = applicationLifetime.ApplicationStopping;
@@ -125,7 +129,7 @@ internal sealed class AppointmentRemindersApp : IDisposable
                         appointment = homeAssistantAppointment.ToAppointmentEntity();
                         appointment.SetAppointmentPerson();
                         var coordinates = appointment.GetKnownLocationCoordinates(options)
-                            ?? (await wazeTravelTimes.GetAddressLocationFromAddressAsync(appointment.Location, options.HomeLocation))?.Location;
+                            ?? (await addressGeocoder.GetAddressLocationFromAddressAsync(appointment.Location, options.HomeLocation))?.Location;
                         if (coordinates != null)
                         {
                             appointment.SetLocationCoordinates(coordinates);
@@ -197,37 +201,39 @@ internal sealed class AppointmentRemindersApp : IDisposable
                     {
                         appointment.LocationLookupAttempts++;
                         appointment.LastLocationLookup = DateTime.UtcNow;
-                        var location = (await wazeTravelTimes.GetAddressLocationFromAddressAsync(appointment.Location, options.HomeLocation))?.Location;
+                        var location = (await addressGeocoder.GetAddressLocationFromAddressAsync(appointment.Location, options.HomeLocation))?.Location;
                         if (location != null)
                         {
                             appointment.SetLocationCoordinates(location);
                         }
-                    }
-
-                    if (!appointment.HasLocationCoordinates())
-                    {
-                        if (appointment.LocationLookupAttempts >= MaxLocationLookupAttempts)
+                        else if (appointment.LocationLookupAttempts >= MaxLocationLookupAttempts)
                         {
                             logger.LogWarning(
-                                "Giving up finding the location {AppointmentLocation} for appointment {AppointmentSummary} after {Attempts} attempts, using the default travel time",
+                                "Giving up finding the coordinates of {AppointmentLocation} for appointment {AppointmentSummary} after {Attempts} attempts, Google will be given the address instead",
                                 appointment.Location,
                                 appointment.Summary,
                                 appointment.LocationLookupAttempts);
                         }
+                    }
 
+                    if (!appointment.HasLocationCoordinates() && string.IsNullOrWhiteSpace(appointment.Location))
+                    {
                         reminderToUpdate.SetLocationNotFound();
                     }
                     else
                     {
-                        var travelTime = reminderToUpdate.GetLocationCoordinates().Equals(options.HomeLocation)
-                            ? new TravelTime(0, 0)
-                            : await wazeTravelTimes.GetTravelTimeAsync(options.HomeLocation, reminderToUpdate.GetLocationCoordinates(), reminderToUpdate.GetArriveDateTime(), reminderToUpdate.TravelMinutes);
+                        // If we couldn't find the coordinates Google is given the address as is
+                        var travelTime = !appointment.HasLocationCoordinates()
+                            ? await googleTravelTimes.GetTravelTimeAsync(options.HomeLocation, appointment.Location, reminderToUpdate.GetArriveDateTime(), reminderToUpdate.TravelMinutes)
+                            : reminderToUpdate.GetLocationCoordinates().Equals(options.HomeLocation)
+                                ? new TravelTime(0, 0)
+                                : await googleTravelTimes.GetTravelTimeAsync(options.HomeLocation, reminderToUpdate.GetLocationCoordinates(), reminderToUpdate.GetArriveDateTime(), reminderToUpdate.TravelMinutes);
 
                         // If a Scouts appointment is more than 25 miles away it is pretty sure bet we are meeting at the Church so update the location and re-calculate the travel time
                         if (appointment.Calendar == ScoutsCalendarEntityId && travelTime?.Miles > 25)
                         {
                             appointment.SetLocationCoordinates(DefaultScoutsLocation);
-                            travelTime = await wazeTravelTimes.GetTravelTimeAsync(options.HomeLocation, DefaultScoutsLocation, reminderToUpdate.GetArriveDateTime(), reminderToUpdate.TravelMinutes);
+                            travelTime = await googleTravelTimes.GetTravelTimeAsync(options.HomeLocation, DefaultScoutsLocation, reminderToUpdate.GetArriveDateTime(), reminderToUpdate.TravelMinutes);
                         }
 
                         reminderToUpdate.SetTravelTime(travelTime, options);

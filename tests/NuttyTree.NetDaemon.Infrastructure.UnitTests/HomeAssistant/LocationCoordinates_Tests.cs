@@ -1,10 +1,10 @@
 #nullable enable
 
 using System.Text.Json;
-using NuttyTree.NetDaemon.ExternalServices.Waze.Models;
+using NuttyTree.NetDaemon.Infrastructure.HomeAssistant.Models;
 using Xunit;
 
-namespace NuttyTree.NetDaemon.ExternalServices.UnitTests.Waze;
+namespace NuttyTree.NetDaemon.Infrastructure.UnitTests.HomeAssistant;
 
 public class LocationCoordinates_Tests
 {

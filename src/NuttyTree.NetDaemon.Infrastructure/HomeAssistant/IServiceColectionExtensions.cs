@@ -10,5 +10,13 @@ namespace NuttyTree.NetDaemon.Infrastructure.HomeAssistant
                 .AddScoped<IEntities, Entities>()
                 .AddScoped<IServices, Services>();
         }
+
+        public static IServiceCollection AddGoogleTravelTimes(this IServiceCollection services)
+        {
+            services.AddOptions<GoogleTravelTimeOptions>()
+                .BindConfiguration("GoogleTravelTime");
+
+            return services.AddTransient<IGoogleTravelTimes, GoogleTravelTimes>();
+        }
     }
 }

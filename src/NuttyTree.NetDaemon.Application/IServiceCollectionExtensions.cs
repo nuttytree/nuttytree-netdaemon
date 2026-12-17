@@ -3,7 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using NuttyTree.NetDaemon.Application.Announcements;
 using NuttyTree.NetDaemon.Application.AppointmentReminders;
 using NuttyTree.NetDaemon.Application.ElectronicsTime.Extensions;
-using NuttyTree.NetDaemon.ExternalServices.Waze;
+using NuttyTree.NetDaemon.ExternalServices.Nominatim;
 using NuttyTree.NetDaemon.Infrastructure.Database;
 using NuttyTree.NetDaemon.Infrastructure.HomeAssistant;
 using NuttyTree.NetDaemon.Infrastructure.RateLimiting;
@@ -24,12 +24,13 @@ public static class IServiceCollectionExtensions
 
         // External Services
         services
-            .AddWaze();
+            .AddNominatim();
 
         // Infrastructure
         services
             .AddDatabase()
             .AddHomeAssistantEntitiesAndServices()
+            .AddGoogleTravelTimes()
             .AddRateLimiter()
             .AddTaskScheduler();
 

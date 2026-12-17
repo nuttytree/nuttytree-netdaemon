@@ -3,8 +3,8 @@
 using System;
 using NuttyTree.NetDaemon.Application.AppointmentReminders.Extensions;
 using NuttyTree.NetDaemon.Application.AppointmentReminders.Options;
-using NuttyTree.NetDaemon.ExternalServices.Waze.Models;
 using NuttyTree.NetDaemon.Infrastructure.Database.Entities;
+using NuttyTree.NetDaemon.Infrastructure.HomeAssistant.Models;
 using Xunit;
 
 namespace NuttyTree.NetDaemon.Application.UnitTests.AppointmentReminders;

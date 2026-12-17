@@ -1,4 +1,4 @@
-﻿using NuttyTree.NetDaemon.ExternalServices.Waze.Models;
+﻿using NuttyTree.NetDaemon.Infrastructure.HomeAssistant.Models;
 
 namespace NuttyTree.NetDaemon.Application.AppointmentReminders.Options;
 

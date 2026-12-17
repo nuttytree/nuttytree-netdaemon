@@ -1,6 +1,6 @@
 using System.Linq;
 using NuttyTree.NetDaemon.ExternalServices.Nominatim;
-using NuttyTree.NetDaemon.ExternalServices.Waze.Models;
+using NuttyTree.NetDaemon.Infrastructure.HomeAssistant.Models;
 using Xunit;
 
 namespace NuttyTree.NetDaemon.ExternalServices.UnitTests.Nominatim;
