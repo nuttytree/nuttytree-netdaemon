@@ -62,7 +62,7 @@ public class GoogleTravelTimes_Tests
         // Arrive in 90 minutes with a 30 minute drive, so leave in 60 minutes
         var departureTime = GoogleTravelTimes.GetDepartureTime(Now, Now.AddMinutes(90), 30);
 
-        Assert.Equal("11:00:00", departureTime);
+        Assert.Equal(new TimeOnly(11, 0, 0), departureTime);
     }
 
     [Fact]
@@ -70,7 +70,17 @@ public class GoogleTravelTimes_Tests
     {
         var departureTime = GoogleTravelTimes.GetDepartureTime(Now, Now.AddMinutes(75), null);
 
-        Assert.Equal("11:00:00", departureTime);
+        Assert.Equal(new TimeOnly(11, 0, 0), departureTime);
+    }
+
+    [Fact]
+    public void GetDepartureTime_NowHasFractionalSeconds_IsTruncatedToWholeSeconds()
+    {
+        var now = new DateTime(2030, 1, 1, 10, 0, 7, DateTimeKind.Local).AddTicks(1234567);
+
+        var departureTime = GoogleTravelTimes.GetDepartureTime(now, now.AddMinutes(90), 30);
+
+        Assert.Equal(new TimeOnly(11, 0, 7), departureTime);
     }
 
     [Fact]
@@ -80,7 +90,7 @@ public class GoogleTravelTimes_Tests
 
         var departureTime = GoogleTravelTimes.GetDepartureTime(now, now.AddMinutes(90), 30);
 
-        Assert.Equal("00:30:00", departureTime);
+        Assert.Equal(new TimeOnly(0, 30, 0), departureTime);
     }
 
     [Theory]
@@ -100,6 +110,24 @@ public class GoogleTravelTimes_Tests
         var departureTime = GoogleTravelTimes.GetDepartureTime(Now, Now.AddHours(30), 30);
 
         Assert.Null(departureTime);
+    }
+
+    [Fact]
+    public void ServiceParameters_SerializeTheDepartureTimeAsATimeOfDayWithWholeSeconds()
+    {
+        var parameters = new GoogleTravelTimeGetTravelTimesParameters
+        {
+            ConfigEntryId = "entry",
+            Origin = "44.1,-93.2",
+            Destination = "1 Main St",
+            Units = "imperial",
+            DepartureTime = new TimeOnly(11, 0, 7),
+        };
+
+        var json = JsonSerializer.Serialize(parameters);
+
+        Assert.Contains("\"config_entry_id\":\"entry\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"departure_time\":\"11:00:07\"", json, StringComparison.Ordinal);
     }
 
     private static JsonElement Parse(string json) => JsonElement.Parse(json);

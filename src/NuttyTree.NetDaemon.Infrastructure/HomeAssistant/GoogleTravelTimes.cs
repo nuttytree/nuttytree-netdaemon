@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using NetDaemon.HassModel;
 using NuttyTree.NetDaemon.Infrastructure.HomeAssistant.Models;
 using NuttyTree.NetDaemon.Infrastructure.RateLimiting;
 
@@ -17,7 +16,7 @@ internal sealed class GoogleTravelTimes : IGoogleTravelTimes
     // Home Assistant moves a departure time that is already past to tomorrow, so don't send one that could be past by the time it is handled
     private const int MinimumDepartureDelayMinutes = 2;
 
-    private readonly IHaContext haContext;
+    private readonly IServices homeAssistantServices;
 
     private readonly IRateLimiter<GoogleTravelTimes> rateLimiter;
 
@@ -26,12 +25,12 @@ internal sealed class GoogleTravelTimes : IGoogleTravelTimes
     private readonly ILogger<GoogleTravelTimes> logger;
 
     public GoogleTravelTimes(
-        IHaContext haContext,
+        IServices homeAssistantServices,
         IRateLimiter<GoogleTravelTimes> rateLimiter,
         IOptions<GoogleTravelTimeOptions> options,
         ILogger<GoogleTravelTimes> logger)
     {
-        this.haContext = haContext;
+        this.homeAssistantServices = homeAssistantServices;
         this.rateLimiter = rateLimiter;
         this.options = options.Value;
         this.logger = logger;
@@ -78,12 +77,17 @@ internal sealed class GoogleTravelTimes : IGoogleTravelTimes
     }
 
     // The departure time is only a time of day, so it can't describe a departure that is a day or more away
-    internal static string? GetDepartureTime(DateTime now, DateTime arriveTime, double? expectedTravelMinutes)
+    internal static TimeOnly? GetDepartureTime(DateTime now, DateTime arriveTime, double? expectedTravelMinutes)
     {
         var leaveInMinutes = (arriveTime - now).TotalMinutes - (expectedTravelMinutes ?? DefaultTravelMinutes);
-        return leaveInMinutes < MinimumDepartureDelayMinutes || leaveInMinutes >= 24 * 60
-            ? null
-            : now.AddMinutes(Math.Round(leaveInMinutes)).ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+        if (leaveInMinutes < MinimumDepartureDelayMinutes || leaveInMinutes >= 24 * 60)
+        {
+            return null;
+        }
+
+        // Home Assistant only accepts whole seconds
+        var departure = now.AddMinutes(Math.Round(leaveInMinutes));
+        return new TimeOnly(departure.Hour, departure.Minute, departure.Second);
     }
 
     private static string FormatCoordinates(LocationCoordinates location)
@@ -105,18 +109,14 @@ internal sealed class GoogleTravelTimes : IGoogleTravelTimes
         JsonElement? response;
         try
         {
-            response = await haContext.CallServiceWithResponseAsync(
-                "google_travel_time",
-                "get_travel_times",
-                null,
-                new
-                {
-                    config_entry_id = options.ConfigEntryId,
-                    origin,
-                    destination,
-                    units = "imperial",
-                    departure_time = departureTime,
-                });
+            response = await homeAssistantServices.GoogleTravelTime.GetTravelTimesAsync(new GoogleTravelTimeGetTravelTimesParameters
+            {
+                ConfigEntryId = options.ConfigEntryId,
+                Origin = origin,
+                Destination = destination,
+                Units = "imperial",
+                DepartureTime = departureTime,
+            });
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -135,7 +135,7 @@ internal sealed class GoogleTravelTimes : IGoogleTravelTimes
             "Google route from {Origin} to {Destination} departing {DepartureTime} is {Miles:0.0} miles and {Minutes:0.0} minutes",
             origin,
             destination,
-            departureTime ?? "now",
+            departureTime?.ToString("HH:mm:ss", CultureInfo.InvariantCulture) ?? "now",
             route.Miles,
             route.Minutes);
         return route;
