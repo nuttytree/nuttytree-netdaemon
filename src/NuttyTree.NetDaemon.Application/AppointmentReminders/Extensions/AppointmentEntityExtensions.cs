@@ -73,7 +73,6 @@ internal static class AppointmentEntityExtensions
         }
 
         existing.Description = updated.Description;
-        existing.IsAllDay = updated.IsAllDay;
 
         return existing;
     }

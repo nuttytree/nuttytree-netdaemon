@@ -72,21 +72,6 @@ public class Appointment_Tests
         Assert.Throws<InvalidOperationException>(() => appointment.SetCalendar("calendar.family"));
     }
 
-    [Theory]
-    [InlineData(0, 0, 23, 59, true)]
-    [InlineData(0, 0, 23, 55, true)]
-    [InlineData(0, 0, 23, 54, false)]
-    [InlineData(9, 0, 23, 59, false)]
-    [InlineData(0, 0, 12, 0, false)]
-    public void IsAllDay_ReturnsExpected(int startHour, int startMinute, int endHour, int endMinute, bool expected)
-    {
-        var day = new DateTime(2026, 1, 5, 0, 0, 0, DateTimeKind.Utc);
-
-        var appointment = Create(start: day.AddHours(startHour).AddMinutes(startMinute), end: day.AddHours(endHour).AddMinutes(endMinute));
-
-        Assert.Equal(expected, appointment.IsAllDay);
-    }
-
     private static Appointment Create(string summary = "Dentist", string? location = "Office", DateTime? start = null, DateTime? end = null)
         => new(summary, null, location, start ?? Start, end ?? Start.AddHours(1));
 }

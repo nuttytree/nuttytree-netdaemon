@@ -215,7 +215,7 @@ public class AppointmentExtensions_Tests
         string calendar = "calendar.family",
         string summary = "Dentist",
         string? description = null)
-        => new(id, calendar, summary, description, null, Start, false);
+        => new(id, calendar, summary, description, null, Start);
 
     private static Appointment CreateAppointment(string? description = null, DateTime? end = null)
     {

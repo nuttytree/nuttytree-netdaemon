@@ -31,8 +31,6 @@ public sealed class Appointment
 
     public DateTime End { get; }
 
-    public bool IsAllDay => Start.Hour == 0 && Start.Minute == 0 && End.Hour == 23 && End.Minute >= 55;
-
     internal void SetCalendar(string calendar)
     {
         if (id != null)

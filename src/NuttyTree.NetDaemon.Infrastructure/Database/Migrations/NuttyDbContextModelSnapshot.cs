@@ -16,7 +16,7 @@ partial class NuttyDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261218000100_MoveRemindersToAppointments";
+    public override string LastMigrationId => "20261218003321_DropAppointmentRemindersTable";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -48,9 +48,6 @@ partial class NuttyDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("Description")
                     .HasMaxLength(4000)
                     .HasColumnType("nvarchar(4000)");
-
-                b.Property<bool>("IsAllDay")
-                    .HasColumnType("bit");
 
                 b.Property<DateTime?>("LastAnnouncement")
                     .HasColumnType("datetime2");
