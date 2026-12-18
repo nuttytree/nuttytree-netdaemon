@@ -144,7 +144,7 @@ internal sealed class AppointmentRemindersApp : IDisposable
                             logger.LogWarning("Unable to determine the location of appointment {AppointmentSummary} at {AppointmentLocation}", appointment.Summary, appointment.Location);
                         }
 
-                        appointment.SetAppointmentReminderOptions(options);
+                        appointment.SetAppointmentReminderOptions(options, haContext);
 
                         dbContext.Add(appointment);
                         await dbContext.SaveChangesAsync(cancellationToken);
@@ -159,16 +159,22 @@ internal sealed class AppointmentRemindersApp : IDisposable
 
                         appointment.Update(homeAssistantAppointment);
                         appointment.SetAppointmentPeople();
-                        appointment.SetAppointmentReminderOptions(options);
+                        appointment.SetAppointmentReminderOptions(options, haContext);
 
                         await dbContext.SaveChangesAsync(cancellationToken);
                         travelTimeUpdatesTask.Trigger();
                     }
-                    else if (appointment.EndDateTime != homeAssistantAppointment.End)
+                    else
                     {
                         // The end is only used to know how long people are at a place so the reminder does not need to be redone
                         appointment.EndDateTime = homeAssistantAppointment.End;
-                        await dbContext.SaveChangesAsync(cancellationToken);
+
+                        // Who is home decides how early to leave, so it is checked again
+                        appointment.UpdateLeadMinutes(options, haContext);
+                        if (dbContext.ChangeTracker.HasChanges())
+                        {
+                            await dbContext.SaveChangesAsync(cancellationToken);
+                        }
                     }
                 }
             }
@@ -198,6 +204,9 @@ internal sealed class AppointmentRemindersApp : IDisposable
             }
             else if (appointment.NextTravelTimeUpdate <= DateTime.UtcNow)
             {
+                // The people that are home can be different than the last time
+                appointment.UpdateLeadMinutes(options, haContext);
+
                 if (appointment.GetLeaveDateTime() > DateTime.UtcNow)
                 {
                     logger.LogInformation(

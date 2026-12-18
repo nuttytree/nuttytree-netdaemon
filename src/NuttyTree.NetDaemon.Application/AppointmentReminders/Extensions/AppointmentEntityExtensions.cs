@@ -1,5 +1,6 @@
 ﻿using System.Diagnostics.CodeAnalysis;
 using System.Text.RegularExpressions;
+using NetDaemon.HassModel;
 using NuttyTree.NetDaemon.Application.AppointmentReminders.Options;
 using NuttyTree.NetDaemon.Application.People;
 using NuttyTree.NetDaemon.Infrastructure.Database.Entities;
@@ -167,26 +168,16 @@ internal static partial class AppointmentEntityExtensions
         };
     }
 
-    public static void SetAppointmentReminderOptions(this AppointmentEntity appointment, AppointmentRemindersOptions options)
+    public static void SetAppointmentReminderOptions(this AppointmentEntity appointment, AppointmentRemindersOptions options, IHaContext haContext)
     {
-        if (appointment.GetLocationCoordinates().Equals(options.HomeLocation))
-        {
-            appointment.ArriveLeadMinutes ??= 0;
-        }
-
         appointment.SetDefaultAnnouncementTypes(120, 60, 30, 15, 0);
-        appointment.ArriveLeadMinutes ??= options.DefaultStartLeadMinutes;
+        appointment.ArriveLeadMinutes = appointment.GetLeadMinutes(options, haContext);
 
         if (appointment.Calendar == FamilyCalendarEntityId)
         {
             if (appointment.TryGetOverrideValue("Reminders", out var reminders))
             {
                 appointment.AnnouncementTypes = reminders;
-            }
-
-            if (appointment.TryGetIntOverrideValue("LeadTime", out var leadTime))
-            {
-                appointment.ArriveLeadMinutes = leadTime;
             }
 
             if (appointment.TryGetBoolOverrideValue("Priority", out var priority))

@@ -1,6 +1,10 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
+using Moq;
+using NetDaemon.HassModel;
+using NetDaemon.HassModel.Entities;
 using NuttyTree.NetDaemon.Application.AppointmentReminders.Extensions;
 using NuttyTree.NetDaemon.Application.AppointmentReminders.Options;
 using NuttyTree.NetDaemon.Infrastructure.Database.Entities;
@@ -18,6 +22,8 @@ public class AppointmentReminderExtensions_Tests
     private static readonly LocationCoordinates Away = new() { Latitude = 45.0, Longitude = -94.0 };
 
     private readonly AppointmentRemindersOptions options = new() { HomeLocation = Home };
+
+    private readonly Mock<IHaContext> haContext = new();
 
     [Fact]
     public void CancelReminder_ClearsAnnouncementAndTravelTimeUpdate()
@@ -378,6 +384,143 @@ public class AppointmentReminderExtensions_Tests
             reminder.GetReminderMessage(options));
     }
 
+    [Theory]
+    [InlineData("Chris", "home", "home", "home", 5)]
+    [InlineData("Mayson", "home", "home", "home", 5)]
+    [InlineData("Melissa", "home", "home", "home", 10)]
+    [InlineData("Chris,Melissa", "home", "home", "home", 10)]
+    [InlineData("Chris,Mayson", "home", "home", "home", 5)]
+    [InlineData("Chris,Melissa,Mayson", "home", "home", "home", 10)]
+
+    // Only the people that are home count, Melissa is not home so it is the longest of Chris and Mayson
+    [InlineData("Chris,Melissa", "work", "home", "home", 10)]
+    [InlineData("Chris,Melissa", "home", "work", "home", 5)]
+    [InlineData("Chris,Melissa,Mayson", "home", "work", "home", 5)]
+    [InlineData("Chris,Melissa,Mayson", "work", "home", "work", 10)]
+
+    // Nobody going is home so it is the longest of everybody going
+    [InlineData("Chris,Melissa", "work", "work", "home", 10)]
+    [InlineData("Chris", "work", "home", "home", 5)]
+    [InlineData("Melissa", "home", "work", "home", 10)]
+
+    // Nobody listed is somebody that has no lead time of their own
+    [InlineData("Grandma", "home", "home", "home", 5)]
+    [InlineData("Grandma,Melissa", "home", "home", "home", 10)]
+    public void GetLeadMinutes_IsTheLongestOfThePeopleGoingThatAreHome(string people, string chris, string melissa, string mayson, int expected)
+    {
+        SetPersonStates(chris, melissa, mayson);
+        var reminder = CreateReminder(location: Away, people: people);
+
+        Assert.Equal(expected, reminder.GetLeadMinutes(options, haContext.Object));
+    }
+
+    [Theory]
+    [InlineData("home", "home", "home", 10)]
+    [InlineData("home", "work", "home", 5)]
+    [InlineData("work", "home", "work", 10)]
+    [InlineData("work", "work", "work", 10)]
+    public void GetLeadMinutes_AppointmentWithoutPeopleIsForEveryone(string chris, string melissa, string mayson, int expected)
+    {
+        SetPersonStates(chris, melissa, mayson);
+
+        Assert.Equal(expected, CreateReminder(location: Away).GetLeadMinutes(options, haContext.Object));
+    }
+
+    [Fact]
+    public void GetLeadMinutes_AtHome_IsZero()
+    {
+        SetPersonStates("home", "home", "home");
+
+        Assert.Equal(0, CreateReminder(location: Home, people: "Melissa").GetLeadMinutes(options, haContext.Object));
+    }
+
+    [Fact]
+    public void GetLeadMinutes_LeadTimeOfTheAppointment_Wins()
+    {
+        SetPersonStates("home", "home", "home");
+        var away = CreateReminder(location: Away, people: "Melissa");
+        away.Description = "Person: Melissa\nLeadTime: 20";
+        var home = CreateReminder(location: Home, people: "Melissa");
+        home.Description = "LeadTime: 3";
+
+        Assert.Equal(20, away.GetLeadMinutes(options, haContext.Object));
+        Assert.Equal(3, home.GetLeadMinutes(options, haContext.Object));
+    }
+
+    [Fact]
+    public void GetLeadMinutes_LeadMinutesOfPeopleAreSettings()
+    {
+        SetPersonStates("home", "home", "home");
+        var customOptions = new AppointmentRemindersOptions
+        {
+            HomeLocation = Home,
+            DefaultStartLeadMinutes = 7,
+            PersonLeadMinutes = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { ["chris"] = 15 },
+        };
+
+        Assert.Equal(15, CreateReminder(location: Away, people: "Chris").GetLeadMinutes(customOptions, haContext.Object));
+        Assert.Equal(7, CreateReminder(location: Away, people: "Melissa").GetLeadMinutes(customOptions, haContext.Object));
+    }
+
+    [Fact]
+    public void UpdateLeadMinutes_LeadTimeChanges_IsSavedAndTheAnnouncementMoves()
+    {
+        // Melissa and Chris are going. Melissa has left, so it is Chris' 5 minutes and not Melissa's 10
+        SetPersonStates("home", "work", "home");
+        var reminder = CreateReminder(location: Away, people: "Chris,Melissa", leadMinutes: 10);
+        reminder.TravelMinutes = 20;
+        reminder.NextAnnouncementType = 30;
+        reminder.NextAnnouncement = Start.AddMinutes(-10 - 20 - 30);
+
+        var changed = reminder.UpdateLeadMinutes(options, haContext.Object);
+
+        Assert.True(changed);
+        Assert.Equal(5, reminder.ArriveLeadMinutes);
+        Assert.Equal(Start.AddMinutes(-5 - 20 - 30), reminder.NextAnnouncement);
+    }
+
+    [Fact]
+    public void UpdateLeadMinutes_LeadTimeIsTheSame_ChangesNothing()
+    {
+        SetPersonStates("home", "home", "home");
+        var reminder = CreateReminder(location: Away, people: "Melissa", leadMinutes: 10);
+        reminder.TravelMinutes = 20;
+        reminder.NextAnnouncementType = 30;
+        var announcement = Start.AddHours(-3);
+        reminder.NextAnnouncement = announcement;
+
+        var changed = reminder.UpdateLeadMinutes(options, haContext.Object);
+
+        Assert.False(changed);
+        Assert.Equal(announcement, reminder.NextAnnouncement);
+    }
+
+    [Fact]
+    public void UpdateLeadMinutes_CancelledReminder_StaysCancelled()
+    {
+        SetPersonStates("home", "home", "home");
+        var reminder = CreateReminder(location: Away, people: "Melissa", leadMinutes: 5);
+        reminder.CancelReminder();
+
+        reminder.UpdateLeadMinutes(options, haContext.Object);
+
+        Assert.Equal(10, reminder.ArriveLeadMinutes);
+        Assert.Null(reminder.NextAnnouncement);
+        Assert.Equal(-1, reminder.NextAnnouncementType);
+    }
+
+    [Fact]
+    public void SetAppointmentReminderOptions_SetsTheLeadMinutesOfThePeople()
+    {
+        SetPersonStates("home", "home", "home");
+        var reminder = CreateReminder(location: Away, people: "Chris,Melissa");
+
+        reminder.SetAppointmentReminderOptions(options, haContext.Object);
+
+        Assert.Equal(10, reminder.ArriveLeadMinutes);
+        Assert.Equal("120,60,30,15,0", reminder.AnnouncementTypes);
+    }
+
     private static AppointmentEntity CreateReminder(
         int? leadMinutes = null,
         LocationCoordinates? location = null,
@@ -393,5 +536,12 @@ public class AppointmentReminderExtensions_Tests
             Longitude = location?.Longitude,
             ArriveLeadMinutes = leadMinutes,
         };
+    }
+
+    private void SetPersonStates(string chris, string melissa, string mayson)
+    {
+        haContext.Setup(x => x.GetState("person.chris")).Returns(new EntityState { State = chris });
+        haContext.Setup(x => x.GetState("person.melissa")).Returns(new EntityState { State = melissa });
+        haContext.Setup(x => x.GetState("person.mayson")).Returns(new EntityState { State = mayson });
     }
 }
