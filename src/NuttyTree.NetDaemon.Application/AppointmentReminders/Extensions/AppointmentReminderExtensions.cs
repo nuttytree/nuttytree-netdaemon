@@ -21,36 +21,27 @@ internal static class AppointmentReminderExtensions
     /// How many minutes before it starts that the people get to an appointment. It is what the appointment says (LeadTime) or none
     /// when it is at home, and otherwise the longest of the lead times of the people that are going and are home, or of all of the
     /// people going when none of them are home. An appointment without people is for everyone.
+    /// When the appointment is the first one of an announcement that other people ride along with it is the longest of that and the
+    /// lead times of the people that are leaving, because they all get there for the first appointment.
     /// </summary>
-    public static int GetLeadMinutes(this AppointmentEntity appointment, AppointmentRemindersOptions options, IHaContext haContext)
+    public static int GetLeadMinutes(this AppointmentEntity appointment, AppointmentRemindersOptions options, IHaContext haContext, ReminderGroup? group = null)
     {
-        if (appointment.Calendar == FamilyCalendarEntityId && appointment.TryGetIntOverrideValue("LeadTime", out var leadTime))
+        var leadMinutes = GetOwnLeadMinutes(appointment, options, haContext);
+        if (group == null || group.Anchor != appointment || appointment.GetLocationCoordinates().Equals(options.HomeLocation))
         {
-            return leadTime;
+            return leadMinutes;
         }
 
-        if (appointment.GetLocationCoordinates().Equals(options.HomeLocation))
-        {
-            return 0;
-        }
-
-        var people = appointment.GetPeople();
-        if (people.Count == 0)
-        {
-            people = Everyone;
-        }
-
-        var peopleAtHome = haContext.GetPeopleAtHome(people);
-        return (peopleAtHome.Count > 0 ? peopleAtHome : people).Max(options.GetLeadMinutes);
+        return Math.Max(leadMinutes, GetPeopleLeadMinutes(group.People, options, haContext));
     }
 
     /// <summary>
     /// Who is home changes so the lead time is worked out again, and the announcements are moved when it is not the same. Returns
     /// whether it changed.
     /// </summary>
-    public static bool UpdateLeadMinutes(this AppointmentEntity appointment, AppointmentRemindersOptions options, IHaContext haContext)
+    public static bool UpdateLeadMinutes(this AppointmentEntity appointment, AppointmentRemindersOptions options, IHaContext haContext, ReminderGroup? group = null)
     {
-        var leadMinutes = appointment.GetLeadMinutes(options, haContext);
+        var leadMinutes = appointment.GetLeadMinutes(options, haContext, group);
         if (appointment.ArriveLeadMinutes == leadMinutes)
         {
             return false;
@@ -192,6 +183,30 @@ internal static class AppointmentReminderExtensions
         appointment.NextAnnouncementType = appointment.GetAnnouncementTypes()
             .First(t => t < appointment.NextAnnouncementType);
         appointment.SetNextAnnouncementDateTime();
+    }
+
+    private static int GetOwnLeadMinutes(AppointmentEntity appointment, AppointmentRemindersOptions options, IHaContext haContext)
+    {
+        if (appointment.Calendar == FamilyCalendarEntityId && appointment.TryGetIntOverrideValue("LeadTime", out var leadTime))
+        {
+            return leadTime;
+        }
+
+        return appointment.GetLocationCoordinates().Equals(options.HomeLocation)
+            ? 0
+            : GetPeopleLeadMinutes(appointment.GetPeople(), options, haContext);
+    }
+
+    // The longest of the people that are home, or of all of them when none are. Without people it is everyone.
+    private static int GetPeopleLeadMinutes(IReadOnlyList<string> people, AppointmentRemindersOptions options, IHaContext haContext)
+    {
+        if (people.Count == 0)
+        {
+            people = Everyone;
+        }
+
+        var peopleAtHome = haContext.GetPeopleAtHome(people);
+        return (peopleAtHome.Count > 0 ? peopleAtHome : people).Max(options.GetLeadMinutes);
     }
 
     private static void SetNextAnnouncementDateTime(this AppointmentEntity appointment)
