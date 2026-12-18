@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using NetDaemon.HassModel;
 using NuttyTree.NetDaemon.Infrastructure.Extensions;
+using static NuttyTree.NetDaemon.Application.AppointmentReminders.AppointmentConstants;
 
 namespace NuttyTree.NetDaemon.Application.People;
 
@@ -16,6 +17,13 @@ internal static partial class PeopleList
                 .Where(p => p.Length > 0)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
+
+    // Melissa, Chris and Mayson are always in that order, and anybody else comes after them in alphabetical order
+    public static IReadOnlyList<string> Order(IEnumerable<string> people)
+        => people
+            .OrderBy(p => GetOrder(p))
+            .ThenBy(p => p, StringComparer.OrdinalIgnoreCase)
+            .ToList();
 
     public static string? Join(IEnumerable<string> people)
     {
@@ -36,6 +44,19 @@ internal static partial class PeopleList
         => people
             .Where(p => haContext.GetState($"person.{p.ToLowerInvariant()}")?.State?.CaseInsensitiveEquals("home") == true)
             .ToList();
+
+    private static int GetOrder(string person)
+    {
+        for (var i = 0; i < Everyone.Count; i++)
+        {
+            if (string.Equals(Everyone[i], person, StringComparison.OrdinalIgnoreCase))
+            {
+                return i;
+            }
+        }
+
+        return Everyone.Count;
+    }
 
     [GeneratedRegex(@"\s*(?:,|;|&|\band\b)\s*", RegexOptions.IgnoreCase)]
     private static partial Regex Separators();

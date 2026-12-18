@@ -134,7 +134,7 @@ public class AnnouncementsService_Tests
     }
 
     [Theory]
-    [InlineData("home", "home", "Chris and Melissa need to leave for Dinner in approximately 30 minutes")]
+    [InlineData("home", "home", "Melissa and Chris need to leave for Dinner in approximately 30 minutes")]
     [InlineData("work", "home", "Melissa needs to leave for Dinner in approximately 30 minutes")]
     [InlineData("home", "not_home", "Chris needs to leave for Dinner in approximately 30 minutes")]
     public async Task ReminderForSeveralPeople_IsSpokenAndOnlyNamesThePeopleThatAreHome(string chrisState, string melissaState, string expectedMessage)

@@ -94,9 +94,9 @@ public class AppointmentExtensions_Tests
     }
 
     [Theory]
-    [InlineData("Person: Chris, Melissa", "Chris,Melissa")]
-    [InlineData("People: Chris and Melissa", "Chris,Melissa")]
-    [InlineData("Person: chris & MELISSA; mayson", "Chris,Melissa,Mayson")]
+    [InlineData("Person: Chris, Melissa", "Melissa,Chris")]
+    [InlineData("People: Chris and Melissa", "Melissa,Chris")]
+    [InlineData("Person: chris & MELISSA; mayson", "Melissa,Chris,Mayson")]
     [InlineData("Person: Chris, chris", "Chris")]
     [InlineData("People: Chris\nPerson: Melissa", "Chris")]
     [InlineData("Person: Grandma", "Grandma")]
@@ -111,9 +111,9 @@ public class AppointmentExtensions_Tests
     }
 
     [Theory]
-    [InlineData("Chris' and Melissa's dinner", "Chris,Melissa", "their dinner")]
-    [InlineData("Chris & Melissa's dinner", "Chris,Melissa", "their dinner")]
-    [InlineData("chris, Melissa and Mayson's trip", "Chris,Melissa,Mayson", "their trip")]
+    [InlineData("Chris' and Melissa's dinner", "Melissa,Chris", "their dinner")]
+    [InlineData("Chris & Melissa's dinner", "Melissa,Chris", "their dinner")]
+    [InlineData("chris, Melissa and Mayson's trip", "Melissa,Chris,Mayson", "their trip")]
     [InlineData("Chris’ and Mayson’s game", "Chris,Mayson", "their game")]
     [InlineData("Melissa and Melissa's dinner", "Melissa", "her dinner")]
     [InlineData("Chris's haircut", "Chris", "his haircut")]

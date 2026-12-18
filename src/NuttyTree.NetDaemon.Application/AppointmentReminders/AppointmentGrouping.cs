@@ -1,4 +1,5 @@
 using NuttyTree.NetDaemon.Application.AppointmentReminders.Extensions;
+using NuttyTree.NetDaemon.Application.People;
 using NuttyTree.NetDaemon.Infrastructure.Database.Entities;
 using NuttyTree.NetDaemon.Infrastructure.HomeAssistant.Models;
 using static NuttyTree.NetDaemon.Application.AppointmentReminders.AppointmentConstants;
@@ -30,7 +31,7 @@ public static class AppointmentGrouping
             if (IsAtHome(appointment, homeLocation))
             {
                 // Nobody goes anywhere so there is nothing to group
-                var people = appointment.GetPeople();
+                var people = PeopleList.Order(appointment.GetPeople());
                 groups[appointment.Id] = new ReminderGroup(appointment, [appointment], people, people.Count == 0, appointment.Priority);
             }
             else
@@ -131,13 +132,6 @@ public static class AppointmentGrouping
         }
     }
 
-    // Everybody that is named goes in the same order every time
-    private static int GetPersonOrder(string person)
-    {
-        var index = Everyone.ToList().FindIndex(p => string.Equals(p, person, StringComparison.OrdinalIgnoreCase));
-        return index < 0 ? Everyone.Count : index;
-    }
-
     private sealed class GroupBuilder
     {
         private readonly List<AppointmentEntity> appointments = [];
@@ -164,7 +158,7 @@ public static class AppointmentGrouping
             => new(
                 Anchor,
                 appointments,
-                people.OrderBy(GetPersonOrder).ThenBy(p => p, StringComparer.OrdinalIgnoreCase).ToList(),
+                PeopleList.Order(people),
                 isGeneric,
                 appointments.Any(a => a.Priority));
     }
