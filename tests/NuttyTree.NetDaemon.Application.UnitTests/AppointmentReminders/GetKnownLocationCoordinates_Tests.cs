@@ -68,5 +68,5 @@ public class GetKnownLocationCoordinates_Tests
     }
 
     private static AppointmentEntity Create(string calendar, string location)
-        => new("id", calendar, "event", null, location, DateTime.UtcNow, null, false);
+        => new("id", calendar, "event", null, location, DateTime.UtcNow, false);
 }

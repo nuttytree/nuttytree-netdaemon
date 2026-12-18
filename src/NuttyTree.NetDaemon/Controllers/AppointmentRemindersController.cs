@@ -13,14 +13,14 @@ internal sealed class AppointmentRemindersController(NuttyDbContext dbContext) :
     [HttpGet]
     public async Task<IActionResult> GetAppointmentsAsync()
     {
-        var appointments = await dbContext.AppointmentReminders
-            .OrderBy(r => r.NextAnnouncement)
-            .Select(r => new
+        var appointments = await dbContext.Appointments
+            .OrderBy(a => a.NextAnnouncement)
+            .Select(a => new
             {
-                r.Appointment.Id,
-                r.Appointment.StartDateTime,
-                r.Appointment.Summary,
-                r.NextAnnouncement
+                a.Id,
+                a.StartDateTime,
+                a.Summary,
+                a.NextAnnouncement
             })
             .ToListAsync(HttpContext.RequestAborted);
         return Ok(appointments);

@@ -11,7 +11,6 @@ public sealed class AppointmentEntity
         string? description,
         string? location,
         DateTime startDateTime,
-        DateTime? endDateTime,
         bool isAllDay)
     {
         Id = id;
@@ -20,7 +19,6 @@ public sealed class AppointmentEntity
         Description = description;
         Location = location;
         StartDateTime = startDateTime;
-        EndDateTime = endDateTime;
         IsAllDay = isAllDay;
     }
 
@@ -41,8 +39,6 @@ public sealed class AppointmentEntity
 
     public DateTime StartDateTime { get; set; }
 
-    public DateTime? EndDateTime { get; set; }
-
     public bool IsAllDay { get; set; }
 
     [MaxLength(20)]
@@ -56,5 +52,22 @@ public sealed class AppointmentEntity
 
     public DateTime? LastLocationLookup { get; set; }
 
-    public ICollection<AppointmentReminderEntity> Reminders { get; set; } = new List<AppointmentReminderEntity>();
+    public int? ArriveLeadMinutes { get; set; }
+
+    [MaxLength(100)]
+    public string? AnnouncementTypes { get; set; }
+
+    public int? NextAnnouncementType { get; set; }
+
+    public DateTime? NextAnnouncement { get; set; }
+
+    public DateTime? LastAnnouncement { get; set; }
+
+    public bool Priority { get; set; }
+
+    public double? TravelMiles { get; set; }
+
+    public double? TravelMinutes { get; set; }
+
+    public DateTime? NextTravelTimeUpdate { get; set; }
 }

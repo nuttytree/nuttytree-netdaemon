@@ -105,7 +105,6 @@ internal sealed class AppointmentRemindersApp : IDisposable
                     .ToList();
                 var appointments = await dbContext.Appointments
                     .Where(a => a.Calendar == calendar.EntityId)
-                    .Include(a => a.Reminders)
                     .ToListAsync(cancellationToken);
 
                 var oldAppointments = appointments
@@ -175,28 +174,26 @@ internal sealed class AppointmentRemindersApp : IDisposable
         {
             using var scope = serviceScopeFactory.CreateScope();
             var dbContext = scope.ServiceProvider.GetRequiredService<NuttyDbContext>();
-            var nextTwoReminders = await dbContext.AppointmentReminders
-                .Where(r => r.NextTravelTimeUpdate != null)
-                .OrderBy(r => r.NextTravelTimeUpdate)
+            var nextTwoAppointments = await dbContext.Appointments
+                .Where(a => a.NextTravelTimeUpdate != null)
+                .OrderBy(a => a.NextTravelTimeUpdate)
                 .Take(2)
-                .Include(r => r.Appointment)
                 .ToListAsync(cancellationToken);
 
-            var reminderToUpdate = nextTwoReminders.FirstOrDefault();
-            if (reminderToUpdate == null)
+            var appointment = nextTwoAppointments.FirstOrDefault();
+            if (appointment == null)
             {
                 return TimeSpan.MaxValue;
             }
-            else if (reminderToUpdate.NextTravelTimeUpdate <= DateTime.UtcNow)
+            else if (appointment.NextTravelTimeUpdate <= DateTime.UtcNow)
             {
-                if (reminderToUpdate.GetLeaveDateTime() > DateTime.UtcNow)
+                if (appointment.GetLeaveDateTime() > DateTime.UtcNow)
                 {
                     logger.LogInformation(
                         "Updating the travel time for appointment {AppointmentSummary} at {AppointmentStart}",
-                        reminderToUpdate.Appointment.Summary,
-                        reminderToUpdate.Appointment.StartDateTime);
+                        appointment.Summary,
+                        appointment.StartDateTime);
 
-                    var appointment = reminderToUpdate.Appointment;
                     if (!appointment.HasLocationCoordinates() && appointment.CanLookUpLocation())
                     {
                         appointment.LocationLookupAttempts++;
@@ -218,45 +215,45 @@ internal sealed class AppointmentRemindersApp : IDisposable
 
                     if (!appointment.HasLocationCoordinates() && string.IsNullOrWhiteSpace(appointment.Location))
                     {
-                        reminderToUpdate.SetLocationNotFound();
+                        appointment.SetLocationNotFound();
                     }
                     else
                     {
-                        // If we couldn't find the coordinates Google is given the address as is
+                        // If we could not find the coordinates Google is given the address as is
                         var travelTime = !appointment.HasLocationCoordinates()
-                            ? await googleTravelTimes.GetTravelTimeAsync(options.HomeLocation, appointment.Location, reminderToUpdate.GetArriveDateTime(), reminderToUpdate.TravelMinutes)
-                            : reminderToUpdate.GetLocationCoordinates().Equals(options.HomeLocation)
+                            ? await googleTravelTimes.GetTravelTimeAsync(options.HomeLocation, appointment.Location, appointment.GetArriveDateTime(), appointment.TravelMinutes)
+                            : appointment.GetLocationCoordinates().Equals(options.HomeLocation)
                                 ? new TravelTime(0, 0)
-                                : await googleTravelTimes.GetTravelTimeAsync(options.HomeLocation, reminderToUpdate.GetLocationCoordinates(), reminderToUpdate.GetArriveDateTime(), reminderToUpdate.TravelMinutes);
+                                : await googleTravelTimes.GetTravelTimeAsync(options.HomeLocation, appointment.GetLocationCoordinates(), appointment.GetArriveDateTime(), appointment.TravelMinutes);
 
                         // If a Scouts appointment is more than 25 miles away it is pretty sure bet we are meeting at the Church so update the location and re-calculate the travel time
                         if (appointment.Calendar == ScoutsCalendarEntityId && travelTime?.Miles > 25)
                         {
                             appointment.SetLocationCoordinates(DefaultScoutsLocation);
-                            travelTime = await googleTravelTimes.GetTravelTimeAsync(options.HomeLocation, DefaultScoutsLocation, reminderToUpdate.GetArriveDateTime(), reminderToUpdate.TravelMinutes);
+                            travelTime = await googleTravelTimes.GetTravelTimeAsync(options.HomeLocation, DefaultScoutsLocation, appointment.GetArriveDateTime(), appointment.TravelMinutes);
                         }
 
-                        reminderToUpdate.SetTravelTime(travelTime, options);
+                        appointment.SetTravelTime(travelTime, options);
                     }
                 }
                 else
                 {
-                    reminderToUpdate.NextTravelTimeUpdate = null;
+                    appointment.NextTravelTimeUpdate = null;
                 }
 
                 await dbContext.SaveChangesAsync(cancellationToken);
 
                 announcementsTask.Trigger();
 
-                return nextTwoReminders
-                    .Where(r => r.NextTravelTimeUpdate != null)
-                    .OrderBy(r => r.NextTravelTimeUpdate)
-                    .Select(r => r.NextTravelTimeUpdate - DateTime.UtcNow)
+                return nextTwoAppointments
+                    .Where(a => a.NextTravelTimeUpdate != null)
+                    .OrderBy(a => a.NextTravelTimeUpdate)
+                    .Select(a => a.NextTravelTimeUpdate - DateTime.UtcNow)
                     .FirstOrDefault() ?? TimeSpan.MaxValue;
             }
             else
             {
-                return reminderToUpdate.NextTravelTimeUpdate!.Value - DateTime.UtcNow;
+                return appointment.NextTravelTimeUpdate!.Value - DateTime.UtcNow;
             }
         }
         catch (Exception ex)
@@ -272,49 +269,48 @@ internal sealed class AppointmentRemindersApp : IDisposable
         {
             using var scope = serviceScopeFactory.CreateScope();
             var dbContext = scope.ServiceProvider.GetRequiredService<NuttyDbContext>();
-            var nextTwoReminders = await dbContext.AppointmentReminders
-                .Where(r => r.NextAnnouncement != null)
-                .OrderBy(r => r.NextAnnouncement)
+            var nextTwoAppointments = await dbContext.Appointments
+                .Where(a => a.NextAnnouncement != null)
+                .OrderBy(a => a.NextAnnouncement)
                 .Take(2)
-                .Include(r => r.Appointment)
                 .ToListAsync(cancellationToken);
 
-            var reminderToAnnounce = nextTwoReminders.FirstOrDefault();
-            if (reminderToAnnounce == null)
+            var appointmentToAnnounce = nextTwoAppointments.FirstOrDefault();
+            if (appointmentToAnnounce == null)
             {
                 return TimeSpan.MaxValue;
             }
-            else if (reminderToAnnounce.NextAnnouncement <= DateTime.UtcNow)
+            else if (appointmentToAnnounce.NextAnnouncement <= DateTime.UtcNow)
             {
                 // Only announce if the reminder is no more than 5 minutes late
-                if (reminderToAnnounce.NextAnnouncement > DateTime.UtcNow.AddMinutes(-5))
+                if (appointmentToAnnounce.NextAnnouncement > DateTime.UtcNow.AddMinutes(-5))
                 {
                     logger.LogInformation(
                         "Announcing {AnnouncementType} reminder for appointment {AppointmentSummary} at {AppointmentStart}",
-                        reminderToAnnounce.NextAnnouncementType,
-                        reminderToAnnounce.Appointment.Summary,
-                        reminderToAnnounce.Appointment.StartDateTime);
+                        appointmentToAnnounce.NextAnnouncementType,
+                        appointmentToAnnounce.Summary,
+                        appointmentToAnnounce.StartDateTime);
 
                     await announcementsService.SendAnnouncementAsync(
-                        reminderToAnnounce.GetReminderMessage(options),
+                        appointmentToAnnounce.GetReminderMessage(options),
                         AnnouncementType.Reminder,
-                        reminderToAnnounce.Priority ? AnnouncementPriority.Critical : AnnouncementPriority.Information,
-                        reminderToAnnounce.Type == ReminderType.Start ? reminderToAnnounce.Appointment.Person : null,
+                        appointmentToAnnounce.Priority ? AnnouncementPriority.Critical : AnnouncementPriority.Information,
+                        appointmentToAnnounce.Person,
                         cancellationToken);
                 }
 
-                reminderToAnnounce.UpdateNextAnnouncementTypeAndTime();
+                appointmentToAnnounce.UpdateNextAnnouncementTypeAndTime();
                 await dbContext.SaveChangesAsync(cancellationToken);
 
-                return nextTwoReminders
-                    .Where(r => r.NextAnnouncement != null)
-                    .OrderBy(r => r.NextAnnouncement)
-                    .Select(r => r.NextAnnouncement - DateTime.UtcNow)
+                return nextTwoAppointments
+                    .Where(a => a.NextAnnouncement != null)
+                    .OrderBy(a => a.NextAnnouncement)
+                    .Select(a => a.NextAnnouncement - DateTime.UtcNow)
                     .FirstOrDefault() ?? TimeSpan.MaxValue;
             }
             else
             {
-                return reminderToAnnounce.NextAnnouncement!.Value - DateTime.UtcNow;
+                return appointmentToAnnounce.NextAnnouncement!.Value - DateTime.UtcNow;
             }
         }
         catch (Exception ex)
@@ -342,10 +338,10 @@ internal sealed class AppointmentRemindersApp : IDisposable
                 switch (serviceType)
                 {
                     case AppointmentRemindersServiceType.CancelLastReminder:
-                        var lastReminder = await dbContext.AppointmentReminders
-                            .OrderByDescending(r => r.LastAnnouncement)
+                        var lastReminder = await dbContext.Appointments
+                            .OrderByDescending(a => a.LastAnnouncement)
                             .FirstOrDefaultAsync(applicationStopping);
-                        lastReminder?.Cancel();
+                        lastReminder?.CancelReminder();
                         break;
                     default:
                         break;

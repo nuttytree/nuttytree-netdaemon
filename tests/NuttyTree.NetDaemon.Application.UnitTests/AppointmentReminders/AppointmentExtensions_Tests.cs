@@ -104,13 +104,13 @@ public class AppointmentExtensions_Tests
     }
 
     [Fact]
-    public void HasChanged_DescriptionOrEndChanged_IsTrue()
+    public void HasChanged_DescriptionChanged_IsTrue()
     {
         var existing = CreateEntity(id: CreateAppointment().Id, description: "old");
 
         Assert.False(existing.HasChanged(CreateAppointment(description: "old")));
         Assert.True(existing.HasChanged(CreateAppointment(description: "new")));
-        Assert.True(existing.HasChanged(CreateAppointment(description: "old", end: Start.AddHours(2))));
+        Assert.False(existing.HasChanged(CreateAppointment(description: "old", end: Start.AddHours(2))));
     }
 
     [Fact]
@@ -124,7 +124,7 @@ public class AppointmentExtensions_Tests
     }
 
     [Fact]
-    public void Update_CopiesDescriptionEndAndAllDay()
+    public void Update_CopiesDescription()
     {
         var updated = CreateAppointment(description: "new", end: Start.AddHours(2));
         var existing = CreateEntity(id: updated.Id, description: "old");
@@ -133,11 +133,10 @@ public class AppointmentExtensions_Tests
 
         Assert.Same(existing, result);
         Assert.Equal("new", existing.Description);
-        Assert.Equal(Start.AddHours(2), existing.EndDateTime);
     }
 
     [Fact]
-    public void ToAppointmentEntity_CopiesFieldsAndCreatesStartAndEndReminders()
+    public void ToAppointmentEntity_CopiesFields()
     {
         var appointment = CreateAppointment(description: "Hello");
 
@@ -147,8 +146,7 @@ public class AppointmentExtensions_Tests
         Assert.Equal("calendar.family", entity.Calendar);
         Assert.Equal("Dentist", entity.Summary);
         Assert.Equal(appointment.Start, entity.StartDateTime);
-        Assert.Equal($"{appointment.Id}-Start", entity.GetStartReminder().Id);
-        Assert.Equal($"{appointment.Id}-End", entity.GetEndReminder().Id);
+        Assert.Null(entity.NextAnnouncement);
     }
 
     [Fact]
@@ -217,7 +215,7 @@ public class AppointmentExtensions_Tests
         string calendar = "calendar.family",
         string summary = "Dentist",
         string? description = null)
-        => new(id, calendar, summary, description, null, Start, Start.AddHours(1), false);
+        => new(id, calendar, summary, description, null, Start, false);
 
     private static Appointment CreateAppointment(string? description = null, DateTime? end = null)
     {

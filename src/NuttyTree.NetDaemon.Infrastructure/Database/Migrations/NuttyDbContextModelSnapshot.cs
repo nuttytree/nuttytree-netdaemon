@@ -16,7 +16,7 @@ partial class NuttyDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261215215624_AddLocationLookupAttempts";
+    public override string LastMigrationId => "20261218000100_MoveRemindersToAppointments";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -33,6 +33,13 @@ partial class NuttyDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(100)
                     .HasColumnType("nvarchar(100)");
 
+                b.Property<string>("AnnouncementTypes")
+                    .HasMaxLength(100)
+                    .HasColumnType("nvarchar(100)");
+
+                b.Property<int?>("ArriveLeadMinutes")
+                    .HasColumnType("int");
+
                 b.Property<string>("Calendar")
                     .IsRequired()
                     .HasMaxLength(100)
@@ -42,11 +49,11 @@ partial class NuttyDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(4000)
                     .HasColumnType("nvarchar(4000)");
 
-                b.Property<DateTime?>("EndDateTime")
-                    .HasColumnType("datetime2");
-
                 b.Property<bool>("IsAllDay")
                     .HasColumnType("bit");
+
+                b.Property<DateTime?>("LastAnnouncement")
+                    .HasColumnType("datetime2");
 
                 b.Property<DateTime?>("LastLocationLookup")
                     .HasColumnType("datetime2");
@@ -64,43 +71,6 @@ partial class NuttyDbContextModelSnapshot : ModelSnapshot
                 b.Property<double?>("Longitude")
                     .HasColumnType("float");
 
-                b.Property<string>("Person")
-                    .HasMaxLength(20)
-                    .HasColumnType("nvarchar(20)");
-
-                b.Property<DateTime>("StartDateTime")
-                    .HasColumnType("datetime2");
-
-                b.Property<string>("Summary")
-                    .IsRequired()
-                    .HasMaxLength(100)
-                    .HasColumnType("nvarchar(100)");
-
-                b.HasKey("Id");
-
-                b.ToTable("Appointments");
-            });
-
-        modelBuilder.Entity("NuttyTree.NetDaemon.Infrastructure.Database.Entities.AppointmentReminderEntity", b =>
-            {
-                b.Property<string>("Id")
-                    .HasMaxLength(100)
-                    .HasColumnType("nvarchar(100)");
-
-                b.Property<string>("AnnouncementTypes")
-                    .HasMaxLength(100)
-                    .HasColumnType("nvarchar(100)");
-
-                b.Property<string>("AppointmentId")
-                    .IsRequired()
-                    .HasColumnType("nvarchar(100)");
-
-                b.Property<int?>("ArriveLeadMinutes")
-                    .HasColumnType("int");
-
-                b.Property<DateTime?>("LastAnnouncement")
-                    .HasColumnType("datetime2");
-
                 b.Property<DateTime?>("NextAnnouncement")
                     .HasColumnType("datetime2");
 
@@ -110,8 +80,20 @@ partial class NuttyDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTime?>("NextTravelTimeUpdate")
                     .HasColumnType("datetime2");
 
+                b.Property<string>("Person")
+                    .HasMaxLength(20)
+                    .HasColumnType("nvarchar(20)");
+
                 b.Property<bool>("Priority")
                     .HasColumnType("bit");
+
+                b.Property<DateTime>("StartDateTime")
+                    .HasColumnType("datetime2");
+
+                b.Property<string>("Summary")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("nvarchar(100)");
 
                 b.Property<double?>("TravelMiles")
                     .HasColumnType("float");
@@ -119,14 +101,9 @@ partial class NuttyDbContextModelSnapshot : ModelSnapshot
                 b.Property<double?>("TravelMinutes")
                     .HasColumnType("float");
 
-                b.Property<int>("Type")
-                    .HasColumnType("int");
-
                 b.HasKey("Id");
 
-                b.HasIndex("AppointmentId");
-
-                b.ToTable("AppointmentReminders");
+                b.ToTable("Appointments");
             });
 
         modelBuilder.Entity("NuttyTree.NetDaemon.Infrastructure.Database.Entities.ToDoListItemEntity", b =>
@@ -159,22 +136,6 @@ partial class NuttyDbContextModelSnapshot : ModelSnapshot
                 b.HasAlternateKey("Uid");
 
                 b.ToTable("ToDoListItems");
-            });
-
-        modelBuilder.Entity("NuttyTree.NetDaemon.Infrastructure.Database.Entities.AppointmentReminderEntity", b =>
-            {
-                b.HasOne("NuttyTree.NetDaemon.Infrastructure.Database.Entities.AppointmentEntity", "Appointment")
-                    .WithMany("Reminders")
-                    .HasForeignKey("AppointmentId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
-
-                b.Navigation("Appointment");
-            });
-
-        modelBuilder.Entity("NuttyTree.NetDaemon.Infrastructure.Database.Entities.AppointmentEntity", b =>
-            {
-                b.Navigation("Reminders");
             });
 #pragma warning restore 612, 618
     }
