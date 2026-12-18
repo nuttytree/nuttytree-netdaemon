@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using Moq;
 using NetDaemon.HassModel;
 using NetDaemon.HassModel.Entities;
+using NuttyTree.NetDaemon.Application.AppointmentReminders;
 using NuttyTree.NetDaemon.Application.AppointmentReminders.Extensions;
 using NuttyTree.NetDaemon.Application.AppointmentReminders.Options;
 using NuttyTree.NetDaemon.Infrastructure.Database.Entities;
@@ -521,15 +522,120 @@ public class AppointmentReminderExtensions_Tests
         Assert.Equal("120,60,30,15,0", reminder.AnnouncementTypes);
     }
 
+    [Theory]
+    [InlineData("home", "home", 10)]
+    [InlineData("home", "work", 5)]
+    [InlineData("work", "work", 10)]
+    public void GetLeadMinutes_FirstAppointmentOfAnAnnouncementWithSomebodyElse_IsTheLongestOfThePeopleLeaving(string chris, string melissa, int expected)
+    {
+        // The first appointment is for Chris and Melissa has one 15 minutes later at the same place, so they leave together
+        SetPersonStates(chris, melissa, "home");
+        var first = CreateReminder(location: Away, people: "Chris", id: "first");
+        var second = CreateReminder(location: Away, people: "Melissa", start: Start.AddMinutes(15), id: "second");
+
+        var groups = AppointmentGrouping.GetReminderGroups([first, second], Home);
+
+        Assert.Equal(["Melissa", "Chris"], groups["first"].People);
+        Assert.Equal(expected, first.GetLeadMinutes(options, haContext.Object, groups["first"]));
+    }
+
+    [Fact]
+    public void GetLeadMinutes_AppointmentThatIsPartOfAnotherAnnouncement_IsTheLeadTimeOfItsOwnPeople()
+    {
+        SetPersonStates("home", "home", "home");
+        var first = CreateReminder(location: Away, people: "Melissa", id: "first");
+        var second = CreateReminder(location: Away, people: "Chris", start: Start.AddMinutes(15), id: "second");
+
+        var groups = AppointmentGrouping.GetReminderGroups([first, second], Home);
+
+        Assert.False(groups.ContainsKey("second"));
+        Assert.Equal(5, second.GetLeadMinutes(options, haContext.Object, null));
+        Assert.Equal(10, first.GetLeadMinutes(options, haContext.Object, groups["first"]));
+    }
+
+    [Fact]
+    public void GetLeadMinutes_PeopleThatAreNotRidingTogether_DoNotChangeTheLeadTime()
+    {
+        // The second appointment is more than 30 minutes later
+        SetPersonStates("home", "home", "home");
+        var first = CreateReminder(location: Away, people: "Chris", id: "first");
+        var second = CreateReminder(location: Away, people: "Melissa", start: Start.AddMinutes(31), id: "second");
+
+        var groups = AppointmentGrouping.GetReminderGroups([first, second], Home);
+
+        Assert.Equal(5, first.GetLeadMinutes(options, haContext.Object, groups["first"]));
+        Assert.Equal(10, second.GetLeadMinutes(options, haContext.Object, groups["second"]));
+    }
+
+    [Fact]
+    public void GetLeadMinutes_AnAppointmentWithoutPeopleRidingAlong_IsForEveryoneSoItIsMelissasLeadTime()
+    {
+        SetPersonStates("home", "home", "home");
+        var first = CreateReminder(location: Away, people: "Chris", id: "first");
+        var second = CreateReminder(location: Away, start: Start.AddMinutes(15), id: "second");
+
+        var groups = AppointmentGrouping.GetReminderGroups([first, second], Home);
+
+        Assert.Equal(10, first.GetLeadMinutes(options, haContext.Object, groups["first"]));
+    }
+
+    [Fact]
+    public void GetLeadMinutes_LeadTimeOfTheFirstAppointment_IsTheLongestOfThatAndThePeopleLeaving()
+    {
+        SetPersonStates("home", "home", "home");
+        var longer = CreateReminder(location: Away, people: "Chris", id: "longer");
+        longer.Description = "LeadTime: 20";
+        var shorter = CreateReminder(location: Away, people: "Chris", id: "shorter", start: Start.AddHours(5));
+        shorter.Description = "LeadTime: 3";
+        var melissa1 = CreateReminder(location: Away, people: "Melissa", start: Start.AddMinutes(15), id: "melissa1");
+        var melissa2 = CreateReminder(location: Away, people: "Melissa", start: Start.AddHours(5).AddMinutes(15), id: "melissa2");
+
+        var groups = AppointmentGrouping.GetReminderGroups([longer, shorter, melissa1, melissa2], Home);
+
+        Assert.Equal(20, longer.GetLeadMinutes(options, haContext.Object, groups["longer"]));
+        Assert.Equal(10, shorter.GetLeadMinutes(options, haContext.Object, groups["shorter"]));
+    }
+
+    [Fact]
+    public void GetLeadMinutes_AtHome_IsStillZeroForAGroup()
+    {
+        SetPersonStates("home", "home", "home");
+        var first = CreateReminder(location: Home, people: "Chris", id: "first");
+        var second = CreateReminder(location: Home, people: "Melissa", start: Start.AddMinutes(15), id: "second");
+
+        var groups = AppointmentGrouping.GetReminderGroups([first, second], Home);
+
+        Assert.Equal(0, first.GetLeadMinutes(options, haContext.Object, groups["first"]));
+    }
+
+    [Fact]
+    public void UpdateLeadMinutes_PeopleStartRidingTogether_LeadTimeChangesAndTheAnnouncementMoves()
+    {
+        SetPersonStates("home", "home", "home");
+        var first = CreateReminder(location: Away, people: "Chris", leadMinutes: 5, id: "first");
+        first.TravelMinutes = 20;
+        first.NextAnnouncementType = 30;
+        first.NextAnnouncement = Start.AddMinutes(-5 - 20 - 30);
+        var second = CreateReminder(location: Away, people: "Melissa", start: Start.AddMinutes(15), id: "second");
+        var groups = AppointmentGrouping.GetReminderGroups([first, second], Home);
+
+        var changed = first.UpdateLeadMinutes(options, haContext.Object, groups["first"]);
+
+        Assert.True(changed);
+        Assert.Equal(10, first.ArriveLeadMinutes);
+        Assert.Equal(Start.AddMinutes(-10 - 20 - 30), first.NextAnnouncement);
+    }
+
     private static AppointmentEntity CreateReminder(
         int? leadMinutes = null,
         LocationCoordinates? location = null,
         string summary = "event",
         string? people = null,
-        DateTime? start = null)
+        DateTime? start = null,
+        string id = "id")
     {
         var startTime = start ?? Start;
-        return new AppointmentEntity("id", "calendar.family", summary, null, null, startTime)
+        return new AppointmentEntity(id, "calendar.family", summary, null, null, startTime)
         {
             People = people,
             Latitude = location?.Latitude,

@@ -168,15 +168,26 @@ internal sealed class AppointmentRemindersApp : IDisposable
                     {
                         // The end is only used to know how long people are at a place so the reminder does not need to be redone
                         appointment.EndDateTime = homeAssistantAppointment.End;
-
-                        // Who is home decides how early to leave, so it is checked again
-                        appointment.UpdateLeadMinutes(options, haContext);
                         if (dbContext.ChangeTracker.HasChanges())
                         {
                             await dbContext.SaveChangesAsync(cancellationToken);
                         }
                     }
                 }
+            }
+
+            // Who is home and who is going together decide how early to leave, so it is checked again for all of the appointments
+            var allAppointments = await dbContext.Appointments.ToListAsync(cancellationToken);
+            var groups = AppointmentGrouping.GetReminderGroups(allAppointments, options.HomeLocation);
+            foreach (var appointment in allAppointments)
+            {
+                groups.TryGetValue(appointment.Id, out var group);
+                appointment.UpdateLeadMinutes(options, haContext, group);
+            }
+
+            if (dbContext.ChangeTracker.HasChanges())
+            {
+                await dbContext.SaveChangesAsync(cancellationToken);
             }
         }
         catch (Exception ex)
@@ -205,7 +216,9 @@ internal sealed class AppointmentRemindersApp : IDisposable
             else if (appointment.NextTravelTimeUpdate <= DateTime.UtcNow)
             {
                 // The people that are home can be different than the last time
-                appointment.UpdateLeadMinutes(options, haContext);
+                var groups = AppointmentGrouping.GetReminderGroups(await dbContext.Appointments.ToListAsync(cancellationToken), options.HomeLocation);
+                groups.TryGetValue(appointment.Id, out var group);
+                appointment.UpdateLeadMinutes(options, haContext, group);
 
                 if (appointment.GetLeaveDateTime() > DateTime.UtcNow)
                 {
