@@ -43,4 +43,15 @@ public class LocationCoordinates_Tests
         Assert.Equal(1.5, location.Latitude);
         Assert.Equal(-2.5, location.Longitude);
     }
+
+    [Fact]
+    public void GetDistanceMiles_IsTheDistanceOverTheSurfaceOfTheEarth()
+    {
+        // A degree of latitude is a little over 69 miles
+        var from = new LocationCoordinates { Latitude = 44.0, Longitude = -93.0 };
+
+        Assert.Equal(0, from.GetDistanceMiles(from), 6);
+        Assert.Equal(69.1, from.GetDistanceMiles(new LocationCoordinates { Latitude = 45.0, Longitude = -93.0 }), 1);
+        Assert.Equal(from.GetDistanceMiles(new LocationCoordinates { Latitude = 45.2, Longitude = -94.1 }), new LocationCoordinates { Latitude = 45.2, Longitude = -94.1 }.GetDistanceMiles(from), 6);
+    }
 }

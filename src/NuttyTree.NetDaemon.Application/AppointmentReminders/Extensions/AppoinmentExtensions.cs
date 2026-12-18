@@ -19,7 +19,10 @@ internal static partial class AppoinmentExtensions
             appointment.Summary!,
             HtmlToPlainText(appointment.Description),
             appointment.Location,
-            appointment.Start);
+            appointment.Start)
+        {
+            EndDateTime = appointment.End,
+        };
 
     private static string HtmlToPlainText(string? html)
     {

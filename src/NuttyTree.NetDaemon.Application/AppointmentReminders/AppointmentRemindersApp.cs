@@ -164,6 +164,12 @@ internal sealed class AppointmentRemindersApp : IDisposable
                         await dbContext.SaveChangesAsync(cancellationToken);
                         travelTimeUpdatesTask.Trigger();
                     }
+                    else if (appointment.EndDateTime != homeAssistantAppointment.End)
+                    {
+                        // The end is only used to know how long people are at a place so the reminder does not need to be redone
+                        appointment.EndDateTime = homeAssistantAppointment.End;
+                        await dbContext.SaveChangesAsync(cancellationToken);
+                    }
                 }
             }
         }
@@ -287,27 +293,43 @@ internal sealed class AppointmentRemindersApp : IDisposable
             }
             else if (appointmentToAnnounce.NextAnnouncement <= DateTime.UtcNow)
             {
+                // Appointments at the same place are announced together and people that are already there are not told to leave
+                var isPartOfAnotherAnnouncement = false;
+
                 // Only announce if the reminder is no more than 5 minutes late
                 if (appointmentToAnnounce.NextAnnouncement > DateTime.UtcNow.AddMinutes(-5))
                 {
-                    logger.LogInformation(
-                        "Announcing {AnnouncementType} reminder for appointment {AppointmentSummary} at {AppointmentStart}",
-                        appointmentToAnnounce.NextAnnouncementType,
-                        appointmentToAnnounce.Summary,
-                        appointmentToAnnounce.StartDateTime);
+                    var groups = AppointmentGrouping.GetReminderGroups(await dbContext.Appointments.ToListAsync(cancellationToken), options.HomeLocation);
+                    if (groups.TryGetValue(appointmentToAnnounce.Id, out var group))
+                    {
+                        logger.LogInformation(
+                            "Announcing {AnnouncementType} reminder for appointment {AppointmentSummary} at {AppointmentStart}",
+                            appointmentToAnnounce.NextAnnouncementType,
+                            appointmentToAnnounce.Summary,
+                            appointmentToAnnounce.StartDateTime);
 
-                    // Only the people that are home are told they need to leave, the announcement is not made if none of them are home
-                    var people = appointmentToAnnounce.GetPeople();
-                    var peopleAtHome = haContext.GetPeopleAtHome(people);
-                    await announcementsService.SendAnnouncementAsync(
-                        appointmentToAnnounce.GetReminderMessage(options, peopleAtHome.Count > 0 ? peopleAtHome : people),
-                        AnnouncementType.Reminder,
-                        appointmentToAnnounce.Priority ? AnnouncementPriority.Critical : AnnouncementPriority.Information,
-                        PeopleList.Join(people),
-                        cancellationToken);
+                        // Only the people that are home are told they need to leave, the announcement is not made if none of them are home
+                        var people = group.IsGeneric ? [] : group.People;
+                        var peopleAtHome = haContext.GetPeopleAtHome(people);
+                        await announcementsService.SendAnnouncementAsync(
+                            appointmentToAnnounce.GetReminderMessage(options, peopleAtHome.Count > 0 ? peopleAtHome : people, group.Appointments.Select(a => a.Summary).ToList()),
+                            AnnouncementType.Reminder,
+                            group.Priority ? AnnouncementPriority.Critical : AnnouncementPriority.Information,
+                            PeopleList.Join(people),
+                            cancellationToken);
+                    }
+                    else
+                    {
+                        isPartOfAnotherAnnouncement = true;
+                        logger.LogInformation(
+                            "Not announcing {AnnouncementType} reminder for appointment {AppointmentSummary} at {AppointmentStart} because it is part of another announcement or everyone is already there",
+                            appointmentToAnnounce.NextAnnouncementType,
+                            appointmentToAnnounce.Summary,
+                            appointmentToAnnounce.StartDateTime);
+                    }
                 }
 
-                appointmentToAnnounce.UpdateNextAnnouncementTypeAndTime();
+                appointmentToAnnounce.UpdateNextAnnouncementTypeAndTime(announced: !isPartOfAnotherAnnouncement);
                 await dbContext.SaveChangesAsync(cancellationToken);
 
                 return nextTwoAppointments

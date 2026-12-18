@@ -182,6 +182,20 @@ public class AppointmentReminderExtensions_Tests
     }
 
     [Fact]
+    public void UpdateNextAnnouncementTypeAndTime_NotAnnounced_MovesOnWithoutBecomingTheLastAnnouncement()
+    {
+        var reminder = CreateReminder(leadMinutes: 0);
+        reminder.AnnouncementTypes = "60,30";
+        reminder.NextAnnouncementType = 60;
+
+        reminder.UpdateNextAnnouncementTypeAndTime(announced: false);
+
+        Assert.Equal(30, reminder.NextAnnouncementType);
+        Assert.Null(reminder.LastAnnouncement);
+        Assert.NotNull(reminder.NextAnnouncement);
+    }
+
+    [Fact]
     public void SetTravelTime_TooFarAway_CancelsTheReminder()
     {
         var reminder = CreateReminder();
@@ -289,6 +303,30 @@ public class AppointmentReminderExtensions_Tests
         Assert.Equal(
             "I could not determine the travel time for dinner, but Chris and Melissa need to be there in approximately 45 minutes",
             reminder.GetReminderMessage(options));
+    }
+
+    [Fact]
+    public void GetReminderMessage_SeveralAppointments_NamesThemAll()
+    {
+        var reminder = CreateReminder(location: Away, summary: "Coffee Bar", people: "Mayson,Chris");
+        reminder.TravelMinutes = 10;
+        reminder.NextAnnouncementType = 30;
+
+        Assert.Equal(
+            "Chris and Mayson need to leave for Coffee Bar and Donuts and Dialog in approximately 30 minutes",
+            reminder.GetReminderMessage(options, ["Chris", "Mayson"], ["Coffee Bar", "Donuts and Dialog"]));
+    }
+
+    [Fact]
+    public void GetReminderMessage_GenericAnnouncementForSeveralAppointments_AddressesYou()
+    {
+        var reminder = CreateReminder(location: Away, summary: "Coffee Bar");
+        reminder.TravelMinutes = 10;
+        reminder.NextAnnouncementType = 60;
+
+        Assert.Equal(
+            "you need to leave for Coffee Bar, Church and Class in approximately 1 hour",
+            reminder.GetReminderMessage(options, [], ["Coffee Bar", "Church", "Class"]));
     }
 
     [Fact]

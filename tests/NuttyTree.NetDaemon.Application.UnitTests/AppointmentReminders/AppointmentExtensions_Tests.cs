@@ -203,6 +203,7 @@ public class AppointmentExtensions_Tests
 
         Assert.Same(existing, result);
         Assert.Equal("new", existing.Description);
+        Assert.Equal(Start.AddHours(2), existing.EndDateTime);
     }
 
     [Fact]
@@ -217,6 +218,7 @@ public class AppointmentExtensions_Tests
         Assert.Equal("Dentist", entity.Summary);
         Assert.Equal(appointment.Start, entity.StartDateTime);
         Assert.Null(entity.NextAnnouncement);
+        Assert.Equal(appointment.End, entity.EndDateTime);
     }
 
     [Fact]

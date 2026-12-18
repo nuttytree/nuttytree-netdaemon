@@ -13,8 +13,6 @@ internal static partial class NominatimSearch
 {
     private const double MaxDistanceMiles = 300;
 
-    private const double EarthRadiusMiles = 3958.8;
-
     public static IReadOnlyList<NominatimQuery> GetQueries(string address)
     {
         var normalized = LineBreaks().Replace(address, ", ");
@@ -62,17 +60,7 @@ internal static partial class NominatimSearch
             return false;
         }
 
-        return nearLocation == null || GetDistanceMiles(nearLocation, location) <= MaxDistanceMiles;
-    }
-
-    private static double GetDistanceMiles(LocationCoordinates from, LocationCoordinates to)
-    {
-        var fromLatitude = double.DegreesToRadians(from.Latitude);
-        var toLatitude = double.DegreesToRadians(to.Latitude);
-        var deltaLatitude = toLatitude - fromLatitude;
-        var deltaLongitude = double.DegreesToRadians(to.Longitude - from.Longitude);
-        var a = Math.Pow(Math.Sin(deltaLatitude / 2), 2) + (Math.Cos(fromLatitude) * Math.Cos(toLatitude) * Math.Pow(Math.Sin(deltaLongitude / 2), 2));
-        return EarthRadiusMiles * 2 * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1 - a));
+        return nearLocation == null || nearLocation.GetDistanceMiles(location) <= MaxDistanceMiles;
     }
 
     [GeneratedRegex(@"\s*[\r\n]+\s*")]

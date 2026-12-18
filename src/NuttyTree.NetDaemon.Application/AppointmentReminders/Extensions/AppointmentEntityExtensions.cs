@@ -74,6 +74,7 @@ internal static partial class AppointmentEntityExtensions
         }
 
         existing.Description = updated.Description;
+        existing.EndDateTime = updated.End;
 
         return existing;
     }
