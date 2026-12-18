@@ -25,10 +25,26 @@ public class ReminderGroupExtensions_Tests
     private readonly AppointmentRemindersOptions options = new() { HomeLocation = Home };
 
     [Fact]
-    public void GetAnnouncement_EveryoneIsHome_NamesEveryone()
+    public void GetAnnouncement_EveryoneThatIsHomeIsGoing_SaysYouEvenWhenNotAllOfUsAreGoing()
     {
+        // Mayson is not home and not going
         SetState("chris", "home");
         SetState("melissa", "home");
+        SetState("mayson", "work");
+
+        var (message, people) = CreateGroup("Chris,Melissa").GetAnnouncement(options, haContext.Object);
+
+        Assert.Equal("you need to leave for Dinner in approximately 30 minutes", message);
+        Assert.Equal("Chris,Melissa", people);
+    }
+
+    [Fact]
+    public void GetAnnouncement_SomebodyThatIsHomeIsNotGoing_NamesThePeopleGoing()
+    {
+        // Mayson is home but is not going
+        SetState("chris", "home");
+        SetState("melissa", "home");
+        SetState("mayson", "home");
 
         var (message, people) = CreateGroup("Chris,Melissa").GetAnnouncement(options, haContext.Object);
 
@@ -52,11 +68,12 @@ public class ReminderGroupExtensions_Tests
     }
 
     [Theory]
-    [InlineData("work", "home", "home", "Chris and Mayson need to leave for Dinner in approximately 30 minutes")]
-    [InlineData("home", "not_home", "home", "Melissa and Mayson need to leave for Dinner in approximately 30 minutes")]
-    [InlineData("home", "home", "work", "Melissa and Chris need to leave for Dinner in approximately 30 minutes")]
-    [InlineData("not_home", "not_home", "home", "Mayson needs to leave for Dinner in approximately 30 minutes")]
-    public void GetAnnouncement_EveryoneIsGoingButNotEveryoneIsHome_NamesThePeopleAtHome(string melissa, string chris, string mayson, string expectedMessage)
+    [InlineData("work", "home", "home")]
+    [InlineData("home", "not_home", "home")]
+    [InlineData("home", "home", "work")]
+    [InlineData("not_home", "not_home", "home")]
+    [InlineData("home", "work", "work")]
+    public void GetAnnouncement_EveryoneIsGoing_SaysYouWhoeverIsHome(string melissa, string chris, string mayson)
     {
         SetState("melissa", melissa);
         SetState("chris", chris);
@@ -64,7 +81,7 @@ public class ReminderGroupExtensions_Tests
 
         var (message, _) = CreateGroup("Melissa,Chris,Mayson").GetAnnouncement(options, haContext.Object);
 
-        Assert.Equal(expectedMessage, message);
+        Assert.Equal("you need to leave for Dinner in approximately 30 minutes", message);
     }
 
     [Fact]
@@ -105,9 +122,10 @@ public class ReminderGroupExtensions_Tests
     [InlineData("unknown")]
     public void GetAnnouncement_OnePersonIsComingFromSomewhereElse_NamesOnlyThePersonAtHome(string chrisState)
     {
-        // Chris comes straight from work and Melissa comes from home
+        // Chris comes straight from work and Melissa comes from home, Mayson is home but is not going
         SetState("chris", chrisState);
         SetState("melissa", "home");
+        SetState("mayson", "home");
 
         var (message, people) = CreateGroup("Chris,Melissa").GetAnnouncement(options, haContext.Object);
 
@@ -121,10 +139,24 @@ public class ReminderGroupExtensions_Tests
     public void GetAnnouncement_PersonEntityDoesNotExist_IsNotHome()
     {
         SetState("melissa", "home");
+        SetState("mayson", "home");
 
         var (message, _) = CreateGroup("Chris,Melissa").GetAnnouncement(options, haContext.Object);
 
         Assert.Equal("Melissa needs to leave for Dinner in approximately 30 minutes", message);
+    }
+
+    [Fact]
+    public void GetAnnouncement_PersonGoingIsComingFromSomewhereElseAndNobodyElseIsHome_SaysYou()
+    {
+        // The only person that is home is the one that is going
+        SetState("chris", "work");
+        SetState("melissa", "home");
+        SetState("mayson", "work");
+
+        var (message, _) = CreateGroup("Chris,Melissa").GetAnnouncement(options, haContext.Object);
+
+        Assert.Equal("you need to leave for Dinner in approximately 30 minutes", message);
     }
 
     [Fact]
@@ -157,6 +189,7 @@ public class ReminderGroupExtensions_Tests
     {
         SetState("mayson", "home");
         SetState("chris", "work");
+        SetState("melissa", "home");
         var coffeeBar = CreateAppointment("Mayson", "Coffee Bar");
         var donuts = CreateAppointment("Mayson,Chris", "Donuts and Dialog");
         var group = new ReminderGroup(coffeeBar, [coffeeBar, donuts], ["Chris", "Mayson"], false, false);
