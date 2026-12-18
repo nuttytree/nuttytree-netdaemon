@@ -10,8 +10,7 @@ public sealed class AppointmentEntity
         string summary,
         string? description,
         string? location,
-        DateTime startDateTime,
-        bool isAllDay)
+        DateTime startDateTime)
     {
         Id = id;
         Calendar = calendar;
@@ -19,7 +18,6 @@ public sealed class AppointmentEntity
         Description = description;
         Location = location;
         StartDateTime = startDateTime;
-        IsAllDay = isAllDay;
     }
 
     [MaxLength(100)]
@@ -38,8 +36,6 @@ public sealed class AppointmentEntity
     public string? Location { get; set; }
 
     public DateTime StartDateTime { get; set; }
-
-    public bool IsAllDay { get; set; }
 
     [MaxLength(20)]
     public string? Person { get; set; }

@@ -297,7 +297,7 @@ public class AppointmentReminderExtensions_Tests
         DateTime? start = null)
     {
         var startTime = start ?? Start;
-        return new AppointmentEntity("id", "calendar.family", summary, null, null, startTime, false)
+        return new AppointmentEntity("id", "calendar.family", summary, null, null, startTime)
         {
             Person = person,
             Latitude = location?.Latitude,

@@ -7,7 +7,8 @@ namespace NuttyTree.NetDaemon.Infrastructure.Database.Migrations;
 
 /// <summary>
 /// Phase 2 of removing the end of appointment reminders: drops the AppointmentReminders table and the
-/// Appointments.EndDateTime column, which have not been used since the reminders moved onto the appointments.
+/// Appointments.EndDateTime column, which have not been used since the reminders moved onto the appointments, and the
+/// Appointments.IsAllDay column which nothing used.
 /// </summary>
 /// <inheritdoc />
 public partial class DropAppointmentRemindersTable : Migration
@@ -21,6 +22,10 @@ public partial class DropAppointmentRemindersTable : Migration
         migrationBuilder.DropColumn(
             name: "EndDateTime",
             table: "Appointments");
+
+        migrationBuilder.DropColumn(
+            name: "IsAllDay",
+            table: "Appointments");
     }
 
     /// <inheritdoc />
@@ -31,6 +36,13 @@ public partial class DropAppointmentRemindersTable : Migration
             table: "Appointments",
             type: "datetime2",
             nullable: true);
+
+        migrationBuilder.AddColumn<bool>(
+            name: "IsAllDay",
+            table: "Appointments",
+            type: "bit",
+            nullable: false,
+            defaultValue: false);
 
         migrationBuilder.CreateTable(
             name: "AppointmentReminders",

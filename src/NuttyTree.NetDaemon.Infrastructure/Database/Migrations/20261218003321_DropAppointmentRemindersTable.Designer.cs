@@ -12,7 +12,7 @@ using NuttyTree.NetDaemon.Infrastructure.Database;
 namespace NuttyTree.NetDaemon.Infrastructure.Database.Migrations;
 
 [DbContext(typeof(NuttyDbContext))]
-[Migration("20261218002721_DropAppointmentRemindersTable")]
+[Migration("20261218003321_DropAppointmentRemindersTable")]
 partial class DropAppointmentRemindersTable
 {
     /// <inheritdoc />
@@ -46,9 +46,6 @@ partial class DropAppointmentRemindersTable
                 b.Property<string>("Description")
                     .HasMaxLength(4000)
                     .HasColumnType("nvarchar(4000)");
-
-                b.Property<bool>("IsAllDay")
-                    .HasColumnType("bit");
 
                 b.Property<DateTime?>("LastAnnouncement")
                     .HasColumnType("datetime2");
