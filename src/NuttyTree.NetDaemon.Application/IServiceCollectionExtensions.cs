@@ -29,6 +29,7 @@ public static class IServiceCollectionExtensions
         // Infrastructure
         services
             .AddDatabase()
+            .AddDistributedCache()
             .AddHomeAssistantEntitiesAndServices()
             .AddGoogleTravelTimes()
             .AddRateLimiter()

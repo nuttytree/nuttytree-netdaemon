@@ -2,9 +2,13 @@
 
 using System;
 using System.Collections.Generic;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Caching.Distributed;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Moq;
 using NuttyTree.NetDaemon.ExternalServices.Nominatim;
 using NuttyTree.NetDaemon.Infrastructure.HomeAssistant.Models;
@@ -21,11 +25,13 @@ public class NominatimGeocoder_Tests
 
     private readonly Mock<INominatimApi> api = new();
 
+    private readonly IDistributedCache cache = new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions()));
+
     private readonly NominatimGeocoder geocoder;
 
     public NominatimGeocoder_Tests()
     {
-        geocoder = new NominatimGeocoder(api.Object, new Mock<IRateLimiter<NominatimGeocoder>>().Object, NullLogger<NominatimGeocoder>.Instance);
+        geocoder = CreateGeocoder(cache);
     }
 
     [Theory]
@@ -105,4 +111,98 @@ public class NominatimGeocoder_Tests
 
         Assert.Equal("-94.509000,45.867000,-92.509000,43.867000", viewbox);
     }
+
+    [Fact]
+    public async Task GetAddressLocationFromAddressAsync_SecondLookup_IsAnsweredFromTheCache()
+    {
+        api.Setup(a => a.SearchAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new NominatimPlace { Latitude = "44.93", Longitude = "-93.47", Name = "Massage Envy" }]);
+
+        var first = await geocoder.GetAddressLocationFromAddressAsync(Address, Home);
+        var second = await geocoder.GetAddressLocationFromAddressAsync(Address, Home);
+
+        api.Verify(a => a.SearchAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Equal("Massage Envy", second?.Name);
+        Assert.Equal(first?.Location, second?.Location);
+    }
+
+    [Fact]
+    public async Task GetAddressLocationFromAddressAsync_AddressDiffersInCaseOrWhitespace_UsesTheSameCacheEntry()
+    {
+        api.Setup(a => a.SearchAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new NominatimPlace { Latitude = "44.93", Longitude = "-93.47", Name = "Massage Envy" }]);
+
+        await geocoder.GetAddressLocationFromAddressAsync(Address, Home);
+        var second = await geocoder.GetAddressLocationFromAddressAsync("  massage envy,   4754 COUNTY RD 101 ste e4,\nMinnetonka, MN 55345, USA ", Home);
+
+        api.Verify(a => a.SearchAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Equal("Massage Envy", second?.Name);
+    }
+
+    [Fact]
+    public async Task GetAddressLocationFromAddressAsync_LocationFound_IsCachedForAMonthThatStartsOverWhenItIsRead()
+    {
+        var cacheMock = new Mock<IDistributedCache>();
+        DistributedCacheEntryOptions? options = null;
+        string? key = null;
+        byte[]? value = null;
+        cacheMock.Setup(c => c.SetAsync(It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<DistributedCacheEntryOptions>(), It.IsAny<CancellationToken>()))
+            .Callback<string, byte[], DistributedCacheEntryOptions, CancellationToken>((k, v, o, _) => (key, value, options) = (k, v, o))
+            .Returns(Task.CompletedTask);
+        api.Setup(a => a.SearchAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new NominatimPlace { Latitude = "44.93", Longitude = "-93.47", Name = "Massage Envy" }]);
+
+        await CreateGeocoder(cacheMock.Object).GetAddressLocationFromAddressAsync(Address, Home);
+
+        // A sliding expiration is pushed out again each time the entry is read, an absolute one is not
+        Assert.Equal(TimeSpan.FromDays(30), options?.SlidingExpiration);
+        Assert.Null(options?.AbsoluteExpiration);
+        Assert.Null(options?.AbsoluteExpirationRelativeToNow);
+        Assert.Equal(NominatimGeocoder.GetCacheKey(Address), key);
+        var cached = JsonSerializer.Deserialize<AddressLocation>(value!);
+        Assert.Equal(44.93, cached?.Location.Latitude);
+        Assert.Equal("Massage Envy", cached?.Name);
+    }
+
+    [Fact]
+    public async Task GetAddressLocationFromAddressAsync_NothingFound_IsNotCached()
+    {
+        var cacheMock = new Mock<IDistributedCache>();
+        api.Setup(a => a.SearchAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<NominatimPlace>());
+
+        await CreateGeocoder(cacheMock.Object).GetAddressLocationFromAddressAsync(Address, Home);
+
+        cacheMock.Verify(c => c.SetAsync(It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<DistributedCacheEntryOptions>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task GetAddressLocationFromAddressAsync_CacheFails_StillLooksTheAddressUp()
+    {
+        var cacheMock = new Mock<IDistributedCache>();
+        cacheMock.Setup(c => c.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("cache down"));
+        cacheMock.Setup(c => c.SetAsync(It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<DistributedCacheEntryOptions>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("cache down"));
+        api.Setup(a => a.SearchAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new NominatimPlace { Latitude = "44.93", Longitude = "-93.47", Name = "Massage Envy" }]);
+
+        var location = await CreateGeocoder(cacheMock.Object).GetAddressLocationFromAddressAsync(Address, Home);
+
+        Assert.Equal("Massage Envy", location?.Name);
+    }
+
+    [Fact]
+    public async Task GetAddressLocationFromAddressAsync_CachedValueIsNotAnAddressLocation_StillLooksTheAddressUp()
+    {
+        await cache.SetAsync(NominatimGeocoder.GetCacheKey(Address), [1, 2, 3], TestContext.Current.CancellationToken);
+        api.Setup(a => a.SearchAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new NominatimPlace { Latitude = "44.93", Longitude = "-93.47", Name = "Massage Envy" }]);
+
+        var location = await geocoder.GetAddressLocationFromAddressAsync(Address, Home);
+
+        Assert.Equal("Massage Envy", location?.Name);
+    }
+
+    private NominatimGeocoder CreateGeocoder(IDistributedCache distributedCache)
+        => new(api.Object, new Mock<IRateLimiter<NominatimGeocoder>>().Object, distributedCache, NullLogger<NominatimGeocoder>.Instance);
 }
