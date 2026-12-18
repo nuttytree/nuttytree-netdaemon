@@ -32,8 +32,8 @@ internal static class AppointmentConstants
     // How long an appointment lasts when its end time is not known
     public const int DefaultAppointmentMinutes = 60;
 
-    // Who is going to an appointment that has no people
-    public static readonly IReadOnlyList<string> Everyone = [Chris, Melissa, Mayson];
+    // Who is going to an appointment that has no people, and the order that people are named in
+    public static readonly IReadOnlyList<string> Everyone = [Melissa, Chris, Mayson];
 
     public static readonly LocationCoordinates RidgewoodChurchLocation = new() { Latitude = 44.923126220703125, Longitude = -93.50469207763672 };
 

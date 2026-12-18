@@ -90,7 +90,7 @@ internal static partial class AppointmentEntityExtensions
         }
         else if (appointment.TryGetOverrideValue("People", out var people) || appointment.TryGetOverrideValue("Person", out people))
         {
-            appointment.People = PeopleList.Join(PeopleList.Parse(people).Select(NormalizeName));
+            appointment.People = PeopleList.Join(PeopleList.Order(PeopleList.Parse(people).Select(NormalizeName)));
         }
         else
         {
@@ -99,9 +99,9 @@ internal static partial class AppointmentEntityExtensions
             if (match.Success)
             {
                 // Every name but the last can have its own possessive: "Chris' and Melissa's"
-                var names = PeopleList.Parse(match.Groups["names"].Value)
+                var names = PeopleList.Order(PeopleList.Parse(match.Groups["names"].Value)
                     .Select(n => NormalizeName(PossessiveSuffix().Replace(n, string.Empty)))
-                    .Distinct()
+                    .Distinct())
                     .ToList();
                 appointment.People = PeopleList.Join(names);
                 appointment.Summary = $"{GetPronoun(names)} {appointment.Summary[match.Length..]}";

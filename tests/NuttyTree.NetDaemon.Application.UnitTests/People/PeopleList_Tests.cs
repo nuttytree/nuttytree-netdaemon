@@ -63,4 +63,14 @@ public class PeopleList_Tests
 
         Assert.Equal(["Chris", "Mayson"], atHome);
     }
+
+    [Theory]
+    [InlineData(new[] { "Mayson", "Chris", "Melissa" }, new[] { "Melissa", "Chris", "Mayson" })]
+    [InlineData(new[] { "chris", "MELISSA" }, new[] { "MELISSA", "chris" })]
+    [InlineData(new[] { "Zoe", "Mayson", "Grandma", "Chris" }, new[] { "Chris", "Mayson", "Grandma", "Zoe" })]
+    [InlineData(new string[0], new string[0])]
+    public void Order_IsMelissaChrisAndMaysonThenEveryoneElseAlphabetically(string[] people, string[] expected)
+    {
+        Assert.Equal(expected, PeopleList.Order(people));
+    }
 }

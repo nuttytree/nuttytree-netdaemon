@@ -261,7 +261,7 @@ public class AppointmentReminderExtensions_Tests
         reminder.TravelMinutes = 10;
         reminder.NextAnnouncementType = 30;
 
-        Assert.Equal("Chris and Melissa need to leave for dinner in approximately 30 minutes", reminder.GetReminderMessage(options));
+        Assert.Equal("Melissa and Chris need to leave for dinner in approximately 30 minutes", reminder.GetReminderMessage(options));
     }
 
     [Fact]
@@ -271,7 +271,7 @@ public class AppointmentReminderExtensions_Tests
         reminder.TravelMinutes = 10;
         reminder.NextAnnouncementType = 60;
 
-        Assert.Equal("Chris, Melissa and Mayson need to leave for trip in approximately 1 hour", reminder.GetReminderMessage(options));
+        Assert.Equal("Melissa, Chris and Mayson need to leave for trip in approximately 1 hour", reminder.GetReminderMessage(options));
     }
 
     [Fact]
@@ -301,7 +301,7 @@ public class AppointmentReminderExtensions_Tests
         reminder.NextAnnouncementType = 30;
 
         Assert.Equal(
-            "I could not determine the travel time for dinner, but Chris and Melissa need to be there in approximately 45 minutes",
+            "I could not determine the travel time for dinner, but Melissa and Chris need to be there in approximately 45 minutes",
             reminder.GetReminderMessage(options));
     }
 

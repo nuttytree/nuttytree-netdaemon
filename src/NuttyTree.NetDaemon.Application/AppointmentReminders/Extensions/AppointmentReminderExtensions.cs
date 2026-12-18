@@ -94,7 +94,7 @@ internal static class AppointmentReminderExtensions
         IReadOnlyList<string>? people = null,
         IReadOnlyList<string>? summaries = null)
     {
-        people ??= appointment.GetPeople();
+        people = PeopleList.Order(people ?? appointment.GetPeople());
         var summary = summaries == null ? appointment.Summary : PeopleList.ToSentence(summaries);
         var isAtHome = appointment.GetLocationCoordinates().Equals(options.HomeLocation);
         var reminderMessage = string.Empty;

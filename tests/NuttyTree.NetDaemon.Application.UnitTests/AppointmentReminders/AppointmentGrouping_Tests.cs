@@ -223,6 +223,16 @@ public class AppointmentGrouping_Tests
     }
 
     [Fact]
+    public void AppointmentAtHome_PeopleAreInTheSameOrderEveryTime()
+    {
+        var game = Create("game", "Game night", Nine, Nine.AddHours(2), "Mayson,Chris", Home, "Home");
+
+        var group = Assert.Single(AppointmentGrouping.GetReminderGroups([game], Home).Values);
+
+        Assert.Equal(["Chris", "Mayson"], group.People);
+    }
+
+    [Fact]
     public void AppointmentWithoutPeople_IsForEveryoneButTheAnnouncementIsGeneric()
     {
         var generic = Create("generic", "Church", Nine, Nine.AddHours(1), null);
@@ -230,7 +240,7 @@ public class AppointmentGrouping_Tests
         var group = Assert.Single(AppointmentGrouping.GetReminderGroups([generic], Home).Values);
 
         Assert.True(group.IsGeneric);
-        Assert.Equal(["Chris", "Melissa", "Mayson"], group.People);
+        Assert.Equal(["Melissa", "Chris", "Mayson"], group.People);
     }
 
     [Fact]
@@ -243,7 +253,7 @@ public class AppointmentGrouping_Tests
 
         Assert.Same(mayson, group.Anchor);
         Assert.True(group.IsGeneric);
-        Assert.Equal(["Chris", "Melissa", "Mayson"], group.People);
+        Assert.Equal(["Melissa", "Chris", "Mayson"], group.People);
     }
 
     [Fact]
@@ -290,7 +300,7 @@ public class AppointmentGrouping_Tests
 
         var group = Assert.Single(AppointmentGrouping.GetReminderGroups([first, second], Home).Values);
 
-        Assert.Equal(["Chris", "Melissa", "Mayson", "Grandma"], group.People);
+        Assert.Equal(["Melissa", "Chris", "Mayson", "Grandma"], group.People);
     }
 
     [Fact]

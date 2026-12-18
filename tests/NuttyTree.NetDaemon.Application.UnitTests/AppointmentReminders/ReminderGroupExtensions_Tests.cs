@@ -32,8 +32,69 @@ public class ReminderGroupExtensions_Tests
 
         var (message, people) = CreateGroup("Chris,Melissa").GetAnnouncement(options, haContext.Object);
 
-        Assert.Equal("Chris and Melissa need to leave for Dinner in approximately 30 minutes", message);
+        Assert.Equal("Melissa and Chris need to leave for Dinner in approximately 30 minutes", message);
         Assert.Equal("Chris,Melissa", people);
+    }
+
+    [Fact]
+    public void GetAnnouncement_EveryoneIsGoingAndEveryoneIsHome_SaysYouInsteadOfNamingEveryone()
+    {
+        SetState("melissa", "home");
+        SetState("chris", "home");
+        SetState("mayson", "home");
+
+        var (message, people) = CreateGroup("Melissa,Chris,Mayson").GetAnnouncement(options, haContext.Object);
+
+        Assert.Equal("you need to leave for Dinner in approximately 30 minutes", message);
+
+        // It is still for the people that are going, so it is only made when one of them is home
+        Assert.Equal("Melissa,Chris,Mayson", people);
+    }
+
+    [Theory]
+    [InlineData("work", "home", "home", "Chris and Mayson need to leave for Dinner in approximately 30 minutes")]
+    [InlineData("home", "not_home", "home", "Melissa and Mayson need to leave for Dinner in approximately 30 minutes")]
+    [InlineData("home", "home", "work", "Melissa and Chris need to leave for Dinner in approximately 30 minutes")]
+    [InlineData("not_home", "not_home", "home", "Mayson needs to leave for Dinner in approximately 30 minutes")]
+    public void GetAnnouncement_EveryoneIsGoingButNotEveryoneIsHome_NamesThePeopleAtHome(string melissa, string chris, string mayson, string expectedMessage)
+    {
+        SetState("melissa", melissa);
+        SetState("chris", chris);
+        SetState("mayson", mayson);
+
+        var (message, _) = CreateGroup("Melissa,Chris,Mayson").GetAnnouncement(options, haContext.Object);
+
+        Assert.Equal(expectedMessage, message);
+    }
+
+    [Fact]
+    public void GetAnnouncement_EveryoneIsGoingAndNobodyIsHome_NamesEveryoneInOrder()
+    {
+        SetState("melissa", "work");
+        SetState("chris", "work");
+        SetState("mayson", "work");
+
+        var (message, _) = CreateGroup("Mayson,Chris,Melissa").GetAnnouncement(options, haContext.Object);
+
+        Assert.Equal("Melissa, Chris and Mayson need to leave for Dinner in approximately 30 minutes", message);
+    }
+
+    [Theory]
+    [InlineData("home", "home", "home")]
+    [InlineData("home", "work", "home")]
+    [InlineData("work", "work", "work")]
+    public void GetAnnouncement_GenericAnnouncement_SaysYouWhoeverIsHome(string melissa, string chris, string mayson)
+    {
+        SetState("melissa", melissa);
+        SetState("chris", chris);
+        SetState("mayson", mayson);
+        var appointment = CreateAppointment(null);
+        var group = new ReminderGroup(appointment, [appointment], ["Melissa", "Chris", "Mayson"], true, false);
+
+        var (message, people) = group.GetAnnouncement(options, haContext.Object);
+
+        Assert.Equal("you need to leave for Dinner in approximately 30 minutes", message);
+        Assert.Null(people);
     }
 
     [Theory]
@@ -74,7 +135,7 @@ public class ReminderGroupExtensions_Tests
 
         var (message, people) = CreateGroup("Chris,Melissa").GetAnnouncement(options, haContext.Object);
 
-        Assert.Equal("Chris and Melissa need to leave for Dinner in approximately 30 minutes", message);
+        Assert.Equal("Melissa and Chris need to leave for Dinner in approximately 30 minutes", message);
         Assert.Equal("Chris,Melissa", people);
     }
 
@@ -83,7 +144,7 @@ public class ReminderGroupExtensions_Tests
     {
         SetState("chris", "home");
         SetState("melissa", "home");
-        var group = new ReminderGroup(CreateAppointment(null), [CreateAppointment(null)], ["Chris", "Melissa", "Mayson"], true, false);
+        var group = new ReminderGroup(CreateAppointment(null), [CreateAppointment(null)], ["Melissa", "Chris", "Mayson"], true, false);
 
         var (message, people) = group.GetAnnouncement(options, haContext.Object);
 
