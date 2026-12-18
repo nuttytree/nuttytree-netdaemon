@@ -1,4 +1,5 @@
-﻿using System.Text.Json;
+﻿using System.Globalization;
+using System.Text.Json;
 using NuttyTree.NetDaemon.Infrastructure.Extensions;
 using NuttyTree.NetDaemon.Infrastructure.HomeAssistant.Models;
 
@@ -23,10 +24,25 @@ public static class CalendarEntityExtensions
             "get_events",
             entity.ToServiceTarget(),
             new { start_date_time = $"{start ?? DateTime.Now:yyyy-MM-ddTH:mm:ssZ}", end_date_time = $"{end ?? DateTime.MaxValue:yyyy-MM-ddTH:mm:ssZ}" });
-        var appointments = response == null
-            ? []
-            : JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, List<Appointment>>>>(response.Value, SerializerOptions)!.First().Value["events"];
+        var appointments = response == null ? [] : ParseEvents(response.Value);
         appointments.ForEach(a => a.SetCalendar(entity.EntityId));
+
+        return appointments;
+    }
+
+    // The response has the events of each calendar that was asked for: { "calendar.family": { "events": [ ... ] } }
+    internal static List<Appointment> ParseEvents(JsonElement response)
+    {
+        var events = response.EnumerateObject().First().Value.GetProperty("events");
+        var appointments = events.Deserialize<List<Appointment>>(SerializerOptions)!;
+
+        // The start of an all day event is a date (2026-12-20), which is lost when it is converted to a date and time
+        foreach (var (appointment, calendarEvent) in appointments.Zip(events.EnumerateArray()))
+        {
+            appointment.IsAllDay = calendarEvent.TryGetProperty("start", out var start)
+                && start.ValueKind == JsonValueKind.String
+                && DateOnly.TryParseExact(start.GetString(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _);
+        }
 
         return appointments;
     }

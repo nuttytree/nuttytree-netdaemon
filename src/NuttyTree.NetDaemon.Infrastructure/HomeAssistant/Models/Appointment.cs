@@ -31,6 +31,9 @@ public sealed class Appointment
 
     public DateTime End { get; }
 
+    // Home Assistant gives the start of an all day event as a date and the start of other events as a date and time
+    public bool IsAllDay { get; internal set; }
+
     internal void SetCalendar(string calendar)
     {
         if (id != null)

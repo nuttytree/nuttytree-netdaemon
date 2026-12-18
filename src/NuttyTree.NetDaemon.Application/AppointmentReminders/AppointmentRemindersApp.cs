@@ -101,6 +101,7 @@ internal sealed class AppointmentRemindersApp : IDisposable
                 var homeAssistantAppointments = (await calendar
                     .GetEventsAsync(DateTime.Now.AddHours(-1), TimeSpan.FromDays(30)))
                     .Where(a => !string.IsNullOrWhiteSpace(a.Location))
+                    .Where(a => !a.IsAllDay) // All day appointments start at midnight so they would be announced in the middle of the night
                     .Where(a => a.Calendar != ScoutsCalendarEntityId)
                     .ToList();
                 var appointments = await dbContext.Appointments
