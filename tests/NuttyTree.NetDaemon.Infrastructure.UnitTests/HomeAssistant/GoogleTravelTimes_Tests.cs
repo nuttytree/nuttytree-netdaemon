@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using System.Globalization;
 using System.Text.Json;
 using NuttyTree.NetDaemon.Infrastructure.HomeAssistant;
 using Xunit;
@@ -9,7 +10,9 @@ namespace NuttyTree.NetDaemon.Infrastructure.UnitTests.HomeAssistant;
 
 public class GoogleTravelTimes_Tests
 {
-    private static readonly DateTime Now = new(2030, 1, 1, 10, 0, 0, DateTimeKind.Local);
+    private static readonly DateTime Now = new(2030, 1, 1, 10, 0, 0, DateTimeKind.Utc);
+
+    private static readonly TimeSpan Utc = TimeSpan.Zero;
 
     [Fact]
     public void GetFastestRoute_ConvertsSecondsToMinutesAndMetersToMiles()
@@ -60,15 +63,24 @@ public class GoogleTravelTimes_Tests
     public void GetDepartureTime_LeaveLater_IsNowPlusTheTimeUntilWeNeedToLeave()
     {
         // Arrive in 90 minutes with a 30 minute drive, so leave in 60 minutes
-        var departureTime = GoogleTravelTimes.GetDepartureTime(Now, Now.AddMinutes(90), 30);
+        var departureTime = GoogleTravelTimes.GetDepartureTime(Now, Utc, Now.AddMinutes(90), 30);
 
         Assert.Equal(new TimeOnly(11, 0, 0), departureTime);
     }
 
     [Fact]
+    public void GetDepartureTime_HomeAssistantIsBehindUtc_IsATimeOfDayInHomeAssistantsTimeZone()
+    {
+        // It is 10:00 in UTC and 04:00 in Home Assistant when we need to leave in 60 minutes, which is 05:00 for Home Assistant
+        var departureTime = GoogleTravelTimes.GetDepartureTime(Now, TimeSpan.FromHours(-6), Now.AddMinutes(90), 30);
+
+        Assert.Equal(new TimeOnly(5, 0, 0), departureTime);
+    }
+
+    [Fact]
     public void GetDepartureTime_NoExpectedTravelTime_UsesTheDefaultOfFifteenMinutes()
     {
-        var departureTime = GoogleTravelTimes.GetDepartureTime(Now, Now.AddMinutes(75), null);
+        var departureTime = GoogleTravelTimes.GetDepartureTime(Now, Utc, Now.AddMinutes(75), null);
 
         Assert.Equal(new TimeOnly(11, 0, 0), departureTime);
     }
@@ -76,21 +88,25 @@ public class GoogleTravelTimes_Tests
     [Fact]
     public void GetDepartureTime_NowHasFractionalSeconds_IsTruncatedToWholeSeconds()
     {
-        var now = new DateTime(2030, 1, 1, 10, 0, 7, DateTimeKind.Local).AddTicks(1234567);
+        var now = new DateTime(2030, 1, 1, 10, 0, 7, DateTimeKind.Utc).AddTicks(1234567);
 
-        var departureTime = GoogleTravelTimes.GetDepartureTime(now, now.AddMinutes(90), 30);
+        var departureTime = GoogleTravelTimes.GetDepartureTime(now, Utc, now.AddMinutes(90), 30);
 
         Assert.Equal(new TimeOnly(11, 0, 7), departureTime);
     }
 
-    [Fact]
-    public void GetDepartureTime_LeaveAfterMidnight_WrapsToTheNextDayTimeOfDay()
+    [Theory]
+    [InlineData(0, 19, 30)]
+    [InlineData(-6, 13, 30)]
+    [InlineData(5.5, 1, 0)]
+    public void GetDepartureTime_LeavingAfterMidnightInHomeAssistant_IsATimeOfDayInItsTimeZone(double offsetHours, int expectedHour, int expectedMinute)
     {
-        var now = new DateTime(2030, 1, 1, 23, 30, 0, DateTimeKind.Local);
+        // At 18:30 in UTC leaving in 60 minutes is 19:30 in UTC, 13:30 in Chicago and 01:00 the next day in India
+        var now = new DateTime(2030, 1, 1, 18, 30, 0, DateTimeKind.Utc);
 
-        var departureTime = GoogleTravelTimes.GetDepartureTime(now, now.AddMinutes(90), 30);
+        var departureTime = GoogleTravelTimes.GetDepartureTime(now, TimeSpan.FromHours(offsetHours), now.AddMinutes(90), 30);
 
-        Assert.Equal(new TimeOnly(0, 30, 0), departureTime);
+        Assert.Equal(new TimeOnly(expectedHour, expectedMinute, 0), departureTime);
     }
 
     [Theory]
@@ -99,7 +115,7 @@ public class GoogleTravelTimes_Tests
     [InlineData(-30)]
     public void GetDepartureTime_TimeToLeaveIsNearOrPast_IsNullSoCurrentTrafficIsUsed(double minutesUntilLeave)
     {
-        var departureTime = GoogleTravelTimes.GetDepartureTime(Now, Now.AddMinutes(30 + minutesUntilLeave), 30);
+        var departureTime = GoogleTravelTimes.GetDepartureTime(Now, Utc, Now.AddMinutes(30 + minutesUntilLeave), 30);
 
         Assert.Null(departureTime);
     }
@@ -107,9 +123,35 @@ public class GoogleTravelTimes_Tests
     [Fact]
     public void GetDepartureTime_LeaveAtLeastADayAway_IsNull()
     {
-        var departureTime = GoogleTravelTimes.GetDepartureTime(Now, Now.AddHours(30), 30);
+        var departureTime = GoogleTravelTimes.GetDepartureTime(Now, Utc, Now.AddHours(30), 30);
 
         Assert.Null(departureTime);
+    }
+
+    [Theory]
+    [InlineData("2026-12-17T22:30:00", "2026-12-18T04:30:00", -6)]
+    [InlineData("2026-12-17T22:30:00", "2026-12-18T04:30:45", -6)]
+    [InlineData("2026-12-17T22:30:00", "2026-12-18T04:31:20", -6)]
+    [InlineData("2026-07-17T23:30:00", "2026-07-18T04:30:10", -5)]
+    [InlineData("2026-12-18T04:30:00", "2026-12-18T04:30:00", 0)]
+    [InlineData("2026-12-18T10:00:00", "2026-12-18T04:30:20", 5.5)]
+    [InlineData("2026-12-18T14:30:00", "2026-12-18T04:30:00", 10)]
+    public void GetUtcOffset_IsHowFarTheTimeInHomeAssistantIsAheadOfUtc(string homeAssistantTime, string utcNow, double expectedHours)
+    {
+        var offset = GoogleTravelTimes.GetUtcOffset(homeAssistantTime, DateTime.Parse(utcNow, CultureInfo.InvariantCulture));
+
+        Assert.Equal(TimeSpan.FromHours(expectedHours), offset);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("unavailable")]
+    [InlineData("unknown")]
+    [InlineData("tomorrow")]
+    public void GetUtcOffset_TimeInHomeAssistantIsNotKnown_IsNull(string? homeAssistantTime)
+    {
+        Assert.Null(GoogleTravelTimes.GetUtcOffset(homeAssistantTime, new DateTime(2026, 12, 18, 4, 30, 0, DateTimeKind.Utc)));
     }
 
     [Fact]

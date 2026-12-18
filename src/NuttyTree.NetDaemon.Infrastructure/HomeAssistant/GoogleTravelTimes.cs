@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using NetDaemon.HassModel;
 using NuttyTree.NetDaemon.Infrastructure.HomeAssistant.Models;
 using NuttyTree.NetDaemon.Infrastructure.RateLimiting;
 
@@ -16,7 +17,12 @@ internal sealed class GoogleTravelTimes : IGoogleTravelTimes
     // Home Assistant moves a departure time that is already past to tomorrow, so don't send one that could be past by the time it is handled
     private const int MinimumDepartureDelayMinutes = 2;
 
+    // The local time of Home Assistant as text, it is updated every minute
+    private const string LocalTimeEntityId = "sensor.date_time_iso";
+
     private readonly IServices homeAssistantServices;
+
+    private readonly IHaContext haContext;
 
     private readonly IRateLimiter<GoogleTravelTimes> rateLimiter;
 
@@ -26,11 +32,13 @@ internal sealed class GoogleTravelTimes : IGoogleTravelTimes
 
     public GoogleTravelTimes(
         IServices homeAssistantServices,
+        IHaContext haContext,
         IRateLimiter<GoogleTravelTimes> rateLimiter,
         IOptions<GoogleTravelTimeOptions> options,
         ILogger<GoogleTravelTimes> logger)
     {
         this.homeAssistantServices = homeAssistantServices;
+        this.haContext = haContext;
         this.rateLimiter = rateLimiter;
         this.options = options.Value;
         this.logger = logger;
@@ -76,18 +84,31 @@ internal sealed class GoogleTravelTimes : IGoogleTravelTimes
         return fastest;
     }
 
-    // The departure time is only a time of day, so it can't describe a departure that is a day or more away
-    internal static TimeOnly? GetDepartureTime(DateTime now, DateTime arriveTime, double? expectedTravelMinutes)
+    // The departure time is only a time of day, so it can't describe a departure that is a day or more away. Home Assistant reads it
+    // in its own time zone, the offset is how far ahead of UTC that is.
+    internal static TimeOnly? GetDepartureTime(DateTime utcNow, TimeSpan utcOffset, DateTime arriveTimeUtc, double? expectedTravelMinutes)
     {
-        var leaveInMinutes = (arriveTime - now).TotalMinutes - (expectedTravelMinutes ?? DefaultTravelMinutes);
+        var leaveInMinutes = (arriveTimeUtc - utcNow).TotalMinutes - (expectedTravelMinutes ?? DefaultTravelMinutes);
         if (leaveInMinutes < MinimumDepartureDelayMinutes || leaveInMinutes >= 24 * 60)
         {
             return null;
         }
 
         // Home Assistant only accepts whole seconds
-        var departure = now.AddMinutes(Math.Round(leaveInMinutes));
+        var departure = utcNow.AddMinutes(Math.Round(leaveInMinutes)) + utcOffset;
         return new TimeOnly(departure.Hour, departure.Minute, departure.Second);
+    }
+
+    // The app runs in UTC and does not know the time zone of Home Assistant, but it can tell what time it is there. The clock of Home
+    // Assistant can be up to a minute behind and time zones are a multiple of 15 minutes ahead of UTC.
+    internal static TimeSpan? GetUtcOffset(string? homeAssistantLocalTime, DateTime utcNow)
+    {
+        if (!DateTime.TryParse(homeAssistantLocalTime, CultureInfo.InvariantCulture, DateTimeStyles.None, out var localTime))
+        {
+            return null;
+        }
+
+        return TimeSpan.FromMinutes(Math.Round((localTime - utcNow).TotalMinutes / 15) * 15);
     }
 
     private static string FormatCoordinates(LocationCoordinates location)
@@ -103,8 +124,11 @@ internal sealed class GoogleTravelTimes : IGoogleTravelTimes
 
         await rateLimiter.WaitAsync();
 
-        // Leave early enough to arrive at the requested time using the expected travel time, or use current traffic when it is time to leave
-        var departureTime = GetDepartureTime(DateTime.Now, arriveTime, expectedTravelMinutes);
+        // Leave early enough to arrive at the requested time using the expected travel time, or use current traffic when it is time to
+        // leave or when the time of day in Home Assistant is not known
+        var utcNow = DateTime.UtcNow;
+        var utcOffset = GetUtcOffset(haContext.GetState(LocalTimeEntityId)?.State, utcNow);
+        var departureTime = utcOffset == null ? null : GetDepartureTime(utcNow, utcOffset.Value, arriveTime, expectedTravelMinutes);
 
         JsonElement? response;
         try
