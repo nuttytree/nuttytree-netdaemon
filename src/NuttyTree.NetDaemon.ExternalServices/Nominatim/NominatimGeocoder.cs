@@ -1,11 +1,15 @@
 using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Logging;
 using NuttyTree.NetDaemon.Infrastructure.HomeAssistant.Models;
 using NuttyTree.NetDaemon.Infrastructure.RateLimiting;
 
 namespace NuttyTree.NetDaemon.ExternalServices.Nominatim;
 
-internal sealed class NominatimGeocoder : IAddressGeocoder
+internal sealed partial class NominatimGeocoder : IAddressGeocoder
 {
     // Nominatim's usage policy allows at most one request per second
     private const string NominatimRateLimiterName = "Nominatim";
@@ -15,19 +19,26 @@ internal sealed class NominatimGeocoder : IAddressGeocoder
 
     private static readonly TimeSpan NominatimDelayBetweenRequests = TimeSpan.FromSeconds(1.1);
 
+    // A location is kept for a month after it was last looked up, the month starts over each time it is read from the cache
+    private static readonly DistributedCacheEntryOptions CacheEntryOptions = new() { SlidingExpiration = TimeSpan.FromDays(30) };
+
     private readonly INominatimApi nominatimApi;
 
     private readonly IRateLimiter<NominatimGeocoder> rateLimiter;
+
+    private readonly IDistributedCache cache;
 
     private readonly ILogger<NominatimGeocoder> logger;
 
     public NominatimGeocoder(
         INominatimApi nominatimApi,
         IRateLimiter<NominatimGeocoder> rateLimiter,
+        IDistributedCache cache,
         ILogger<NominatimGeocoder> logger)
     {
         this.nominatimApi = nominatimApi;
         this.rateLimiter = rateLimiter;
+        this.cache = cache;
         this.logger = logger;
     }
 
@@ -36,6 +47,13 @@ internal sealed class NominatimGeocoder : IAddressGeocoder
         if (string.IsNullOrWhiteSpace(address))
         {
             return null;
+        }
+
+        var cacheKey = GetCacheKey(address);
+        var cachedLocation = await GetCachedLocationAsync(cacheKey, address);
+        if (cachedLocation != null)
+        {
+            return cachedLocation;
         }
 
         var viewbox = nearLocation == null ? null : FormatViewbox(nearLocation);
@@ -58,6 +76,7 @@ internal sealed class NominatimGeocoder : IAddressGeocoder
             if (location != null)
             {
                 logger.LogInformation("Nominatim found {LocationName} for address {Address} using {Query}", location.Name, address, query.Text);
+                await SetCachedLocationAsync(cacheKey, location, address);
                 return location;
             }
         }
@@ -66,11 +85,51 @@ internal sealed class NominatimGeocoder : IAddressGeocoder
         return null;
     }
 
+    // Addresses that only differ in case or white space are the same location
+    internal static string GetCacheKey(string address)
+        => $"nominatim:{Whitespace().Replace(address.Trim(), " ").ToUpperInvariant()}";
+
     // Nominatim's viewbox is <x1>,<y1>,<x2>,<y2>: two opposite corners as longitude,latitude
     private static string FormatViewbox(LocationCoordinates location)
         => string.Create(
             CultureInfo.InvariantCulture,
             $"{location.Longitude - SearchAreaDegrees:0.000000},{location.Latitude + SearchAreaDegrees:0.000000},{location.Longitude + SearchAreaDegrees:0.000000},{location.Latitude - SearchAreaDegrees:0.000000}");
+
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex Whitespace();
+
+    private async Task<AddressLocation?> GetCachedLocationAsync(string cacheKey, string address)
+    {
+        // Reading the entry also starts its month over. The cache is only a shortcut so a problem with it must not stop the lookup.
+        try
+        {
+            var bytes = await cache.GetAsync(cacheKey);
+            var location = bytes == null ? null : JsonSerializer.Deserialize<AddressLocation>(bytes);
+            if (location != null)
+            {
+                logger.LogInformation("Using the cached location {LocationName} for address {Address}", location.Name, address);
+            }
+
+            return location;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Could not read the cached location of {Address}", address);
+            return null;
+        }
+    }
+
+    private async Task SetCachedLocationAsync(string cacheKey, AddressLocation location, string address)
+    {
+        try
+        {
+            await cache.SetAsync(cacheKey, JsonSerializer.SerializeToUtf8Bytes(location), CacheEntryOptions);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Could not cache the location of {Address}", address);
+        }
+    }
 
     private AddressLocation? ParseFirstLocation(NominatimQuery query, List<NominatimPlace>? places, LocationCoordinates? nearLocation)
     {
