@@ -1,4 +1,5 @@
 using System.Globalization;
+using NetDaemon.HassModel;
 using NuttyTree.NetDaemon.Application.AppointmentReminders.Options;
 using NuttyTree.NetDaemon.Application.People;
 using NuttyTree.NetDaemon.Infrastructure.Database.Entities;
@@ -14,6 +15,50 @@ internal static class AppointmentReminderExtensions
         appointment.NextAnnouncementType = -1;
         appointment.NextAnnouncement = null;
         appointment.NextTravelTimeUpdate = null;
+    }
+
+    /// <summary>
+    /// How many minutes before it starts that the people get to an appointment. It is what the appointment says (LeadTime) or none
+    /// when it is at home, and otherwise the longest of the lead times of the people that are going and are home, or of all of the
+    /// people going when none of them are home. An appointment without people is for everyone.
+    /// </summary>
+    public static int GetLeadMinutes(this AppointmentEntity appointment, AppointmentRemindersOptions options, IHaContext haContext)
+    {
+        if (appointment.Calendar == FamilyCalendarEntityId && appointment.TryGetIntOverrideValue("LeadTime", out var leadTime))
+        {
+            return leadTime;
+        }
+
+        if (appointment.GetLocationCoordinates().Equals(options.HomeLocation))
+        {
+            return 0;
+        }
+
+        var people = appointment.GetPeople();
+        if (people.Count == 0)
+        {
+            people = Everyone;
+        }
+
+        var peopleAtHome = haContext.GetPeopleAtHome(people);
+        return (peopleAtHome.Count > 0 ? peopleAtHome : people).Max(options.GetLeadMinutes);
+    }
+
+    /// <summary>
+    /// Who is home changes so the lead time is worked out again, and the announcements are moved when it is not the same. Returns
+    /// whether it changed.
+    /// </summary>
+    public static bool UpdateLeadMinutes(this AppointmentEntity appointment, AppointmentRemindersOptions options, IHaContext haContext)
+    {
+        var leadMinutes = appointment.GetLeadMinutes(options, haContext);
+        if (appointment.ArriveLeadMinutes == leadMinutes)
+        {
+            return false;
+        }
+
+        appointment.ArriveLeadMinutes = leadMinutes;
+        appointment.SetNextAnnouncementDateTime();
+        return true;
     }
 
     public static DateTime GetArriveDateTime(this AppointmentEntity appointment)
