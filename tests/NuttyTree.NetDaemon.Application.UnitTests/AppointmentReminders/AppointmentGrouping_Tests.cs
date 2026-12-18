@@ -108,6 +108,68 @@ public class AppointmentGrouping_Tests
         Assert.Equal(expectedAnnouncements, groups.Count);
     }
 
+    [Theory]
+    [InlineData("Chris,Melissa,Mayson", false)]
+    [InlineData(null, true)]
+    public void ABusySunday_ChrisAndMaysonLeaveForTheFirstAppointmentMelissaLeavesForChurchAndNothingElseIsAnnounced(string? churchPeople, bool churchIsGeneric)
+    {
+        // 7:45-10 Mayson in the coffee bar, 8-8:45 Mayson and Chris at donuts and dialog, 9-10 Chris in the nursery,
+        // 10:20-11:20 church for all three and 11:30-12 a meeting for Chris
+        var coffeeBar = Create("coffee", "Coffee Bar", Sunday(7, 45), Sunday(10, 0), "Mayson");
+        var donuts = Create("donuts", "Donuts and Dialog", Sunday(8, 0), Sunday(8, 45), "Mayson,Chris");
+        var nursery = Create("nursery", "Nursery", Sunday(9, 0), Sunday(10, 0), "Chris");
+        var church = Create("church", "Church", Sunday(10, 20), Sunday(11, 20), churchPeople);
+        var meeting = Create("meeting", "Meeting", Sunday(11, 30), Sunday(12, 0), "Chris");
+
+        var groups = AppointmentGrouping.GetReminderGroups([meeting, church, nursery, donuts, coffeeBar], Home);
+
+        Assert.Equal(["coffee", "church"], groups.Keys.OrderBy(k => groups[k].Anchor.StartDateTime));
+
+        var first = groups["coffee"];
+        Assert.Equal(["Chris", "Mayson"], first.People);
+        Assert.Equal(["Coffee Bar", "Donuts and Dialog"], first.Appointments.Select(a => a.Summary));
+        Assert.False(first.IsGeneric);
+
+        // Only Melissa is not already at the church
+        var second = groups["church"];
+        Assert.Equal(["Melissa"], second.People);
+        Assert.Equal(["Church"], second.Appointments.Select(a => a.Summary));
+        Assert.Equal(churchIsGeneric, second.IsGeneric);
+    }
+
+    [Fact]
+    public void ABusySundayWithoutTheMeeting_IsTheSameAnnouncements()
+    {
+        var coffeeBar = Create("coffee", "Coffee Bar", Sunday(7, 45), Sunday(10, 0), "Mayson");
+        var donuts = Create("donuts", "Donuts and Dialog", Sunday(8, 0), Sunday(8, 45), "Mayson,Chris");
+        var nursery = Create("nursery", "Nursery", Sunday(9, 0), Sunday(10, 0), "Chris");
+        var church = Create("church", "Church", Sunday(10, 20), Sunday(11, 20), "Chris,Melissa,Mayson");
+
+        var groups = AppointmentGrouping.GetReminderGroups([coffeeBar, donuts, nursery, church], Home);
+
+        Assert.Equal(["coffee", "church"], groups.Keys.OrderBy(k => groups[k].Anchor.StartDateTime));
+    }
+
+    [Theory]
+    [InlineData(null, "Chris", false)]
+    [InlineData("Chris,Melissa,Mayson", "Chris", false)]
+    [InlineData("Mayson", "Chris", true)]
+    public void AMeetingStartingSoonAfterChurchEnds_IsOnlyAnnouncedForPeopleThatWereNotAtChurch(string? churchPeople, string meetingPeople, bool meetingIsAnnounced)
+    {
+        // Church is 10-11 and the meeting is at 11:15 in the same building
+        var church = Create("church", "Church", Sunday(10, 0), Sunday(11, 0), churchPeople);
+        var meeting = Create("meeting", "Meeting", Sunday(11, 15), Sunday(12, 0), meetingPeople);
+
+        var groups = AppointmentGrouping.GetReminderGroups([church, meeting], Home);
+
+        Assert.Equal(meetingIsAnnounced, groups.ContainsKey("meeting"));
+        Assert.True(groups.ContainsKey("church"));
+        if (meetingIsAnnounced)
+        {
+            Assert.Equal([meetingPeople], groups["meeting"].People);
+        }
+    }
+
     [Fact]
     public void AppointmentsAtDifferentPlaces_AreAnnouncedSeparately()
     {
@@ -247,6 +309,9 @@ public class AppointmentGrouping_Tests
     {
         Assert.Empty(AppointmentGrouping.GetReminderGroups([], Home));
     }
+
+    // A time on the Sunday, the local time is 6 hours behind UTC
+    private static DateTime Sunday(int hour, int minute) => new(2030, 1, 6, hour + 6, minute, 0, DateTimeKind.Utc);
 
     private static AppointmentEntity Create(
         string id,
