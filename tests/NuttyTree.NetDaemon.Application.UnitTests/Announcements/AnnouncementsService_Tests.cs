@@ -158,6 +158,27 @@ public class AnnouncementsService_Tests
     }
 
     [Fact]
+    public async Task ReminderForSeveralPeople_EveryoneThatIsHomeIsGoing_IsSpokenToYou()
+    {
+        // Arrange, Mayson is not home and is not going
+        Arrange();
+        var group = CreateReminderGroup("home", "home", "work");
+
+        // Act
+        var (message, people) = group.GetAnnouncement(new AppointmentRemindersOptions { HomeLocation = new LocationCoordinates { Latitude = 44.0, Longitude = -93.0 } }, haContext.Object);
+        await announcementsService.SendAnnouncementAsync(message, AnnouncementType.Reminder, person: people, cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert
+        haContext.Verify(
+            x => x.CallService(
+                "notify",
+                "send_message",
+                It.IsAny<ServiceTarget>(),
+                It.Is<NotifySendMessageParameters>(p => p.Message!.EndsWith("you need to leave for Dinner in approximately 30 minutes", StringComparison.Ordinal))),
+            Times.Once);
+    }
+
+    [Fact]
     public async Task ReminderForSeveralPeople_NobodyIsHome_NothingIsSpoken()
     {
         // Arrange
@@ -288,10 +309,13 @@ public class AnnouncementsService_Tests
         }
     }
 
-    private ReminderGroup CreateReminderGroup(string chrisState, string melissaState)
+    private ReminderGroup CreateReminderGroup(string chrisState, string melissaState, string maysonState = "home")
     {
         haContext.Setup(x => x.GetState("person.chris")).Returns(new EntityState { State = chrisState });
         haContext.Setup(x => x.GetState("person.melissa")).Returns(new EntityState { State = melissaState });
+
+        // Mayson is home but is not going
+        haContext.Setup(x => x.GetState("person.mayson")).Returns(new EntityState { State = maysonState });
         var appointment = new AppointmentEntity("id", "calendar.family", "Dinner", null, "Somewhere", DateTime.UtcNow.AddHours(1))
         {
             People = "Chris,Melissa",

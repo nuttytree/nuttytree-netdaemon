@@ -170,6 +170,70 @@ public class AppointmentGrouping_Tests
         }
     }
 
+    [Theory]
+    [InlineData("Chris,Melissa,Mayson")]
+    [InlineData(null)]
+    public void LaterAppointmentsEveryoneIsAlreadyAt_AreNotInTheAnnouncementOfTheEarlierOnes(string? churchPeople)
+    {
+        // Mayson has the coffee bar at 7:45, Chris and Mayson have donuts and dialog from 8 to 9 and all three have church at 9. Chris
+        // and Mayson are told about the coffee bar and donuts and dialog and not church, which they are already at, Melissa is told about church.
+        var coffeeBar = Create("coffee", "Coffee Bar", Sunday(7, 45), Sunday(10, 0), "Mayson");
+        var donuts = Create("donuts", "Donuts and Dialog", Sunday(8, 0), Sunday(9, 0), "Mayson,Chris");
+        var church = Create("church", "Church", Sunday(9, 0), Sunday(10, 0), churchPeople);
+
+        var groups = AppointmentGrouping.GetReminderGroups([church, donuts, coffeeBar], Home);
+
+        Assert.Equal(["Coffee Bar", "Donuts and Dialog"], groups["coffee"].Appointments.Select(a => a.Summary));
+        Assert.Equal(["Chris", "Mayson"], groups["coffee"].People);
+        Assert.Equal(["Church"], groups["church"].Appointments.Select(a => a.Summary));
+        Assert.Equal(["Melissa"], groups["church"].People);
+    }
+
+    [Fact]
+    public void AnAppointmentThatIsOnlyTheFirstOneForOnePerson_IsTheOnlyOneOfThatPersonInTheAnnouncement()
+    {
+        // Mayson has the coffee bar at 8:45 until 11 and donuts and dialog at 9. Church is also at 9:15 for all three, Melissa leaves
+        // with them for it, and it is the first appointment of Melissa but not of Chris and Mayson.
+        var coffeeBar = Create("coffee", "Coffee Bar", Sunday(8, 45), Sunday(11, 0), "Mayson");
+        var donuts = Create("donuts", "Donuts and Dialog", Sunday(9, 0), Sunday(9, 45), "Mayson,Chris");
+        var church = Create("church", "Church", Sunday(9, 15), Sunday(10, 15), "Melissa,Chris,Mayson");
+
+        var group = Assert.Single(AppointmentGrouping.GetReminderGroups([coffeeBar, donuts, church], Home).Values);
+
+        Assert.Equal(["Coffee Bar", "Donuts and Dialog", "Church"], group.Appointments.Select(a => a.Summary));
+        Assert.Equal(["Melissa", "Chris", "Mayson"], group.People);
+    }
+
+    [Theory]
+    [InlineData(9, 0, 9, 30, 9, 30, 10, 30)]
+    [InlineData(9, 0, 9, 10, 9, 30, 10, 0)]
+    [InlineData(9, 0, 9, 15, 9, 45, 10, 45)]
+    [InlineData(9, 0, 10, 0, 9, 30, 10, 30)]
+    public void TheSamePeopleWithTwoAppointmentsAnnouncedTogether_OnlyTheFirstOneIsListed(int firstStartHour, int firstStartMinute, int firstEndHour, int firstEndMinute, int secondStartHour, int secondStartMinute, int secondEndHour, int secondEndMinute)
+    {
+        // The second appointment starts within 30 minutes of the first or of the end of the first, so the people are still there
+        var first = Create("first", "Lesson", Sunday(firstStartHour, firstStartMinute), Sunday(firstEndHour, firstEndMinute), "Chris,Mayson");
+        var second = Create("second", "Meeting", Sunday(secondStartHour, secondStartMinute), Sunday(secondEndHour, secondEndMinute), "Chris,Mayson");
+
+        var group = Assert.Single(AppointmentGrouping.GetReminderGroups([second, first], Home).Values);
+
+        Assert.Same(first, group.Anchor);
+        Assert.Equal(["Lesson"], group.Appointments.Select(a => a.Summary));
+        Assert.Equal(["Chris", "Mayson"], group.People);
+    }
+
+    [Fact]
+    public void TheSamePeopleWithoutPeopleListed_TwoAppointments30MinutesApartAreOneAnnouncementForTheFirst()
+    {
+        var first = Create("first", "Church", Sunday(9, 0), Sunday(10, 0), null);
+        var second = Create("second", "Meeting", Sunday(9, 30), Sunday(10, 30), null);
+
+        var group = Assert.Single(AppointmentGrouping.GetReminderGroups([first, second], Home).Values);
+
+        Assert.Equal(["Church"], group.Appointments.Select(a => a.Summary));
+        Assert.True(group.IsGeneric);
+    }
+
     [Fact]
     public void AppointmentsAtDifferentPlaces_AreAnnouncedSeparately()
     {
