@@ -87,10 +87,15 @@ internal static class AppointmentReminderExtensions
             .First(t => t <= (appointment.NextAnnouncementType ?? 120));
     }
 
-    // The message is for the people given, or all of the people of the appointment
-    public static string GetReminderMessage(this AppointmentEntity appointment, AppointmentRemindersOptions options, IReadOnlyList<string>? people = null)
+    // The message is for the people given, or all of the people of the appointment, and for the summaries given, or the appointment
+    public static string GetReminderMessage(
+        this AppointmentEntity appointment,
+        AppointmentRemindersOptions options,
+        IReadOnlyList<string>? people = null,
+        IReadOnlyList<string>? summaries = null)
     {
         people ??= appointment.GetPeople();
+        var summary = summaries == null ? appointment.Summary : PeopleList.ToSentence(summaries);
         var isAtHome = appointment.GetLocationCoordinates().Equals(options.HomeLocation);
         var reminderMessage = string.Empty;
 
@@ -114,10 +119,10 @@ internal static class AppointmentReminderExtensions
         if (appointment.TravelMinutes == null && !isAtHome)
         {
             var subject = people.Count == 0 ? "you need" : people.Count == 1 ? $"{people[0]} needs" : $"{PeopleList.ToSentence(people)} need";
-            return $"I could not determine the travel time for {appointment.Summary}, but {subject} to be there in approximately {FormatMinutes((appointment.NextAnnouncementType ?? 0) + DefaultTravelMinutes)}";
+            return $"I could not determine the travel time for {summary}, but {subject} to be there in approximately {FormatMinutes((appointment.NextAnnouncementType ?? 0) + DefaultTravelMinutes)}";
         }
 
-        reminderMessage += appointment.Summary;
+        reminderMessage += summary;
 
         reminderMessage += appointment.NextAnnouncementType switch
         {
@@ -131,9 +136,14 @@ internal static class AppointmentReminderExtensions
         return reminderMessage;
     }
 
-    public static void UpdateNextAnnouncementTypeAndTime(this AppointmentEntity appointment)
+    // An announcement that is part of another appointment's is moved on without it being the last one that was announced
+    public static void UpdateNextAnnouncementTypeAndTime(this AppointmentEntity appointment, bool announced = true)
     {
-        appointment.LastAnnouncement = DateTime.UtcNow;
+        if (announced)
+        {
+            appointment.LastAnnouncement = DateTime.UtcNow;
+        }
+
         appointment.NextAnnouncementType = appointment.GetAnnouncementTypes()
             .First(t => t < appointment.NextAnnouncementType);
         appointment.SetNextAnnouncementDateTime();
