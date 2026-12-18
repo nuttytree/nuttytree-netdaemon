@@ -24,7 +24,7 @@ public sealed class AppointmentRemindersController(NuttyDbContext dbContext) : C
                 a.Id,
                 a.Calendar,
                 a.Summary,
-                a.Person,
+                a.People,
                 a.Location,
                 a.Latitude,
                 a.Longitude,

@@ -1,4 +1,6 @@
-﻿namespace NuttyTree.NetDaemon.Application.Announcements.Models;
+﻿using NuttyTree.NetDaemon.Application.People;
+
+namespace NuttyTree.NetDaemon.Application.Announcements.Models;
 
 internal sealed class Announcement
 {
@@ -11,7 +13,7 @@ internal sealed class Announcement
         Message = message;
         Type = type;
         Priority = priority;
-        Person = person;
+        People = PeopleList.Parse(person);
     }
 
     public DateTime QueuedAt { get; } = DateTime.UtcNow;
@@ -24,5 +26,5 @@ internal sealed class Announcement
 
     public AnnouncementPriority Priority { get; }
 
-    public string? Person { get; }
+    public IReadOnlyList<string> People { get; }
 }

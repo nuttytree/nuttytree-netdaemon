@@ -37,8 +37,9 @@ public sealed class AppointmentEntity
 
     public DateTime StartDateTime { get; set; }
 
-    [MaxLength(20)]
-    public string? Person { get; set; }
+    // The names of the people the appointment is for, separated by commas
+    [MaxLength(100)]
+    public string? People { get; set; }
 
     public double? Latitude { get; set; }
 

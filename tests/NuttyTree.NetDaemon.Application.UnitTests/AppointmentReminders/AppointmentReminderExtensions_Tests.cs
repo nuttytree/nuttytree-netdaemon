@@ -233,11 +233,62 @@ public class AppointmentReminderExtensions_Tests
     [Fact]
     public void GetReminderMessage_AwayFromHomeWithTravelTime_SaysToLeave()
     {
-        var reminder = CreateReminder(location: Away, summary: "dentist", person: "Chris");
+        var reminder = CreateReminder(location: Away, summary: "dentist", people: "Chris");
         reminder.TravelMinutes = 10;
         reminder.NextAnnouncementType = 30;
 
         Assert.Equal("Chris needs to leave for dentist in approximately 30 minutes", reminder.GetReminderMessage(options));
+    }
+
+    [Fact]
+    public void GetReminderMessage_SeveralPeopleAwayFromHome_SaysTheyNeedToLeave()
+    {
+        var reminder = CreateReminder(location: Away, summary: "dinner", people: "Chris,Melissa");
+        reminder.TravelMinutes = 10;
+        reminder.NextAnnouncementType = 30;
+
+        Assert.Equal("Chris and Melissa need to leave for dinner in approximately 30 minutes", reminder.GetReminderMessage(options));
+    }
+
+    [Fact]
+    public void GetReminderMessage_ThreePeople_ListsThemWithCommas()
+    {
+        var reminder = CreateReminder(location: Away, summary: "trip", people: "Chris,Melissa,Mayson");
+        reminder.TravelMinutes = 10;
+        reminder.NextAnnouncementType = 60;
+
+        Assert.Equal("Chris, Melissa and Mayson need to leave for trip in approximately 1 hour", reminder.GetReminderMessage(options));
+    }
+
+    [Fact]
+    public void GetReminderMessage_SeveralPeopleAtHome_SaysTheyHave()
+    {
+        var reminder = CreateReminder(location: Home, summary: "game night", people: "Chris,Mayson");
+        reminder.NextAnnouncementType = 15;
+
+        Assert.Contains("Chris and Mayson have game night in", reminder.GetReminderMessage(options));
+        Assert.Contains("15 minutes", reminder.GetReminderMessage(options));
+    }
+
+    [Fact]
+    public void GetReminderMessage_OnlySomePeopleGiven_NamesOnlyThem()
+    {
+        var reminder = CreateReminder(location: Away, summary: "dinner", people: "Chris,Melissa");
+        reminder.TravelMinutes = 10;
+        reminder.NextAnnouncementType = 30;
+
+        Assert.Equal("Melissa needs to leave for dinner in approximately 30 minutes", reminder.GetReminderMessage(options, ["Melissa"]));
+    }
+
+    [Fact]
+    public void GetReminderMessage_UnknownTravelTimeForSeveralPeople_NamesThemAll()
+    {
+        var reminder = CreateReminder(location: Away, summary: "dinner", people: "Chris,Melissa");
+        reminder.NextAnnouncementType = 30;
+
+        Assert.Equal(
+            "I could not determine the travel time for dinner, but Chris and Melissa need to be there in approximately 45 minutes",
+            reminder.GetReminderMessage(options));
     }
 
     [Fact]
@@ -253,7 +304,7 @@ public class AppointmentReminderExtensions_Tests
     [Fact]
     public void GetReminderMessage_AtHome_SaysHas()
     {
-        var reminder = CreateReminder(location: Home, summary: "game night", person: "Mayson");
+        var reminder = CreateReminder(location: Home, summary: "game night", people: "Mayson");
         reminder.NextAnnouncementType = 15;
 
         Assert.Contains("Mayson has game night in", reminder.GetReminderMessage(options));
@@ -281,7 +332,7 @@ public class AppointmentReminderExtensions_Tests
     [InlineData(105, "2 hours")]
     public void GetReminderMessage_UnknownTravelTime_ExplainsAndUsesTheDefaultTravelTime(int announcementType, string expectedTime)
     {
-        var reminder = CreateReminder(location: Away, summary: "dentist", person: "Chris");
+        var reminder = CreateReminder(location: Away, summary: "dentist", people: "Chris");
         reminder.NextAnnouncementType = announcementType;
 
         Assert.Equal(
@@ -293,13 +344,13 @@ public class AppointmentReminderExtensions_Tests
         int? leadMinutes = null,
         LocationCoordinates? location = null,
         string summary = "event",
-        string? person = null,
+        string? people = null,
         DateTime? start = null)
     {
         var startTime = start ?? Start;
         return new AppointmentEntity("id", "calendar.family", summary, null, null, startTime)
         {
-            Person = person,
+            People = people,
             Latitude = location?.Latitude,
             Longitude = location?.Longitude,
             ArriveLeadMinutes = leadMinutes,
