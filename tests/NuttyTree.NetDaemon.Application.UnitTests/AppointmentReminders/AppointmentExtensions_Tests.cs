@@ -59,23 +59,23 @@ public class AppointmentExtensions_Tests
     }
 
     [Fact]
-    public void SetAppointmentPerson_ScoutsCalendar_IsMayson()
+    public void SetAppointmentPeople_ScoutsCalendar_IsMayson()
     {
         var appointment = CreateEntity(calendar: "calendar.troop_479", summary: "Campout");
 
-        appointment.SetAppointmentPerson();
+        appointment.SetAppointmentPeople();
 
-        Assert.Equal("Mayson", appointment.Person);
+        Assert.Equal("Mayson", appointment.People);
     }
 
     [Fact]
-    public void SetAppointmentPerson_PersonOverride_Wins()
+    public void SetAppointmentPeople_PersonOverride_Wins()
     {
         var appointment = CreateEntity(summary: "Chris' meeting", description: "Person: Melissa");
 
-        appointment.SetAppointmentPerson();
+        appointment.SetAppointmentPeople();
 
-        Assert.Equal("Melissa", appointment.Person);
+        Assert.Equal("Melissa", appointment.People);
         Assert.Equal("Chris' meeting", appointment.Summary);
     }
 
@@ -83,24 +83,94 @@ public class AppointmentExtensions_Tests
     [InlineData("Chris' dentist", "Chris", "his dentist")]
     [InlineData("Melissa's dentist", "Melissa", "her dentist")]
     [InlineData("Mayson's dentist", "Mayson", "his dentist")]
-    public void SetAppointmentPerson_PossessiveSummary_SetsPersonAndRewritesSummary(string summary, string person, string expectedSummary)
+    public void SetAppointmentPeople_PossessiveSummary_SetsPersonAndRewritesSummary(string summary, string person, string expectedSummary)
     {
         var appointment = CreateEntity(summary: summary);
 
-        appointment.SetAppointmentPerson();
+        appointment.SetAppointmentPeople();
 
-        Assert.Equal(person, appointment.Person);
+        Assert.Equal(person, appointment.People);
         Assert.Equal(expectedSummary, appointment.Summary);
     }
 
+    [Theory]
+    [InlineData("Person: Chris, Melissa", "Chris,Melissa")]
+    [InlineData("People: Chris and Melissa", "Chris,Melissa")]
+    [InlineData("Person: chris & MELISSA; mayson", "Chris,Melissa,Mayson")]
+    [InlineData("Person: Chris, chris", "Chris")]
+    [InlineData("People: Chris\nPerson: Melissa", "Chris")]
+    [InlineData("Person: Grandma", "Grandma")]
+    public void SetAppointmentPeople_PeopleOverride_ListsThePeople(string description, string expectedPeople)
+    {
+        var appointment = CreateEntity(summary: "Dinner", description: description);
+
+        appointment.SetAppointmentPeople();
+
+        Assert.Equal(expectedPeople, appointment.People);
+        Assert.Equal("Dinner", appointment.Summary);
+    }
+
+    [Theory]
+    [InlineData("Chris' and Melissa's dinner", "Chris,Melissa", "their dinner")]
+    [InlineData("Chris & Melissa's dinner", "Chris,Melissa", "their dinner")]
+    [InlineData("chris, Melissa and Mayson's trip", "Chris,Melissa,Mayson", "their trip")]
+    [InlineData("Chris’ and Mayson’s game", "Chris,Mayson", "their game")]
+    [InlineData("Melissa and Melissa's dinner", "Melissa", "her dinner")]
+    [InlineData("Chris's haircut", "Chris", "his haircut")]
+    public void SetAppointmentPeople_SeveralPeopleInSummary_SetsThePeopleAndRewritesSummary(string summary, string expectedPeople, string expectedSummary)
+    {
+        var appointment = CreateEntity(summary: summary);
+
+        appointment.SetAppointmentPeople();
+
+        Assert.Equal(expectedPeople, appointment.People);
+        Assert.Equal(expectedSummary, appointment.Summary);
+    }
+
+    [Theory]
+    [InlineData("Chrissy's party")]
+    [InlineData("Chris and Melissa dinner")]
+    [InlineData("Dinner with Chris' family")]
+    [InlineData("Christmas Eve")]
+    public void SetAppointmentPeople_NamesThatAreNotAPossessivePrefix_AreIgnored(string summary)
+    {
+        var appointment = CreateEntity(summary: summary);
+
+        appointment.SetAppointmentPeople();
+
+        Assert.Null(appointment.People);
+        Assert.Equal(summary, appointment.Summary);
+    }
+
     [Fact]
-    public void SetAppointmentPerson_NoPersonInSummary_LeavesPersonUnset()
+    public void SetAppointmentPeople_ScoutsCalendarWithAPeopleOverride_IsStillMayson()
+    {
+        var appointment = CreateEntity(calendar: "calendar.troop_479", summary: "Campout", description: "Person: Chris");
+
+        appointment.SetAppointmentPeople();
+
+        Assert.Equal("Mayson", appointment.People);
+    }
+
+    [Fact]
+    public void GetPeople_ReturnsEachPerson()
+    {
+        var appointment = CreateEntity();
+        Assert.Empty(appointment.GetPeople());
+
+        appointment.People = "Chris,Melissa";
+
+        Assert.Equal(["Chris", "Melissa"], appointment.GetPeople());
+    }
+
+    [Fact]
+    public void SetAppointmentPeople_NoPersonInSummary_LeavesPersonUnset()
     {
         var appointment = CreateEntity(summary: "Dentist");
 
-        appointment.SetAppointmentPerson();
+        appointment.SetAppointmentPeople();
 
-        Assert.Null(appointment.Person);
+        Assert.Null(appointment.People);
     }
 
     [Fact]

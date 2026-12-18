@@ -98,6 +98,38 @@ public class AnnouncementsService_Tests
     }
 
     [Fact]
+    public async Task SendAnnouncement_WithSeveralPeopleAndOneIsHome_AnnouncementIsSent()
+    {
+        // Arrange
+        Arrange(testPersonIsHome: false);
+        var otherPerson = faker.Random.AlphaNumeric(20);
+        haContext.Setup(x => x.GetState($"person.{otherPerson.ToLowerInvariant()}"))
+            .Returns(new EntityState { State = "home" });
+
+        // Act
+        await announcementsService.SendAnnouncementAsync(testMessage, person: $"{testPerson},{otherPerson}", cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert
+        VerifyAnnouncementSent();
+    }
+
+    [Fact]
+    public async Task SendAnnouncement_WithSeveralPeopleAndNoneAreHome_AnnouncementIsNotSent()
+    {
+        // Arrange
+        Arrange(testPersonIsHome: false);
+        var otherPerson = faker.Random.AlphaNumeric(20);
+        haContext.Setup(x => x.GetState($"person.{otherPerson.ToLowerInvariant()}"))
+            .Returns(new EntityState { State = "not_home" });
+
+        // Act
+        await announcementsService.SendAnnouncementAsync(testMessage, person: $"{testPerson},{otherPerson}", cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert
+        VerifyAnnouncementSent(Times.Never);
+    }
+
+    [Fact]
     public async Task SendAnnouncement_AnnouncementsAreDisabled_AnnouncementIsNotSent()
     {
         // Arrange

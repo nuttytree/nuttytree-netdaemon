@@ -1,5 +1,6 @@
 using System.Globalization;
 using NuttyTree.NetDaemon.Application.AppointmentReminders.Options;
+using NuttyTree.NetDaemon.Application.People;
 using NuttyTree.NetDaemon.Infrastructure.Database.Entities;
 using NuttyTree.NetDaemon.Infrastructure.HomeAssistant.Models;
 using static NuttyTree.NetDaemon.Application.AppointmentReminders.AppointmentConstants;
@@ -86,25 +87,34 @@ internal static class AppointmentReminderExtensions
             .First(t => t <= (appointment.NextAnnouncementType ?? 120));
     }
 
-    public static string GetReminderMessage(this AppointmentEntity appointment, AppointmentRemindersOptions options)
+    // The message is for the people given, or all of the people of the appointment
+    public static string GetReminderMessage(this AppointmentEntity appointment, AppointmentRemindersOptions options, IReadOnlyList<string>? people = null)
     {
+        people ??= appointment.GetPeople();
         var isAtHome = appointment.GetLocationCoordinates().Equals(options.HomeLocation);
         var reminderMessage = string.Empty;
 
-        if (appointment.Person == null)
+        if (people.Count == 0)
         {
             reminderMessage += "you";
             reminderMessage += isAtHome ? " have " : " need to leave for ";
         }
         else
         {
-            reminderMessage += appointment.Person;
-            reminderMessage += isAtHome ? " has " : " needs to leave for ";
+            reminderMessage += PeopleList.ToSentence(people);
+            reminderMessage += (isAtHome, people.Count > 1) switch
+            {
+                (true, false) => " has ",
+                (true, true) => " have ",
+                (false, false) => " needs to leave for ",
+                (false, true) => " need to leave for ",
+            };
         }
 
         if (appointment.TravelMinutes == null && !isAtHome)
         {
-            return $"I could not determine the travel time for {appointment.Summary}, but {(appointment.Person == null ? "you need" : $"{appointment.Person} needs")} to be there in approximately {FormatMinutes((appointment.NextAnnouncementType ?? 0) + DefaultTravelMinutes)}";
+            var subject = people.Count == 0 ? "you need" : people.Count == 1 ? $"{people[0]} needs" : $"{PeopleList.ToSentence(people)} need";
+            return $"I could not determine the travel time for {appointment.Summary}, but {subject} to be there in approximately {FormatMinutes((appointment.NextAnnouncementType ?? 0) + DefaultTravelMinutes)}";
         }
 
         reminderMessage += appointment.Summary;

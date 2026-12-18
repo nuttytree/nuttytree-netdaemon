@@ -1,13 +1,14 @@
 ﻿using System.Diagnostics.CodeAnalysis;
 using System.Text.RegularExpressions;
 using NuttyTree.NetDaemon.Application.AppointmentReminders.Options;
+using NuttyTree.NetDaemon.Application.People;
 using NuttyTree.NetDaemon.Infrastructure.Database.Entities;
 using NuttyTree.NetDaemon.Infrastructure.HomeAssistant.Models;
 using static NuttyTree.NetDaemon.Application.AppointmentReminders.AppointmentConstants;
 
 namespace NuttyTree.NetDaemon.Application.AppointmentReminders.Extensions;
 
-internal static class AppointmentEntityExtensions
+internal static partial class AppointmentEntityExtensions
 {
     public static string? GetOverrideValue(this AppointmentEntity appointment, string valueName)
     {
@@ -77,30 +78,33 @@ internal static class AppointmentEntityExtensions
         return existing;
     }
 
-    public static void SetAppointmentPerson(this AppointmentEntity appointment)
+    public static IReadOnlyList<string> GetPeople(this AppointmentEntity appointment)
+        => PeopleList.Parse(appointment.People);
+
+    public static void SetAppointmentPeople(this AppointmentEntity appointment)
     {
         if (appointment.Calendar == ScoutsCalendarEntityId)
         {
-            appointment.Person = Mayson;
+            appointment.People = Mayson;
         }
-        else if (appointment.TryGetOverrideValue(nameof(appointment.Person), out var person))
+        else if (appointment.TryGetOverrideValue("People", out var people) || appointment.TryGetOverrideValue("Person", out people))
         {
-            appointment.Person = person;
+            appointment.People = PeopleList.Join(PeopleList.Parse(people).Select(NormalizeName));
         }
-        else if (appointment.Summary.StartsWith("chris'", StringComparison.OrdinalIgnoreCase))
+        else
         {
-            appointment.Person = Chris;
-            appointment.Summary = appointment.Summary.Replace("chris'", "his", StringComparison.OrdinalIgnoreCase);
-        }
-        else if (appointment.Summary.StartsWith("melissa's ", StringComparison.OrdinalIgnoreCase))
-        {
-            appointment.Person = Melissa;
-            appointment.Summary = appointment.Summary.Replace("melissa's", "her", StringComparison.OrdinalIgnoreCase);
-        }
-        else if (appointment.Summary.StartsWith("mayson's ", StringComparison.OrdinalIgnoreCase))
-        {
-            appointment.Person = Mayson;
-            appointment.Summary = appointment.Summary.Replace("mayson's", "his", StringComparison.OrdinalIgnoreCase);
+            // "Chris' dentist", "Melissa's dentist" or "Chris' and Melissa's dinner" is for those people, and is read as "his dentist"
+            var match = PossessiveSummary().Match(appointment.Summary);
+            if (match.Success)
+            {
+                // Every name but the last can have its own possessive: "Chris' and Melissa's"
+                var names = PeopleList.Parse(match.Groups["names"].Value)
+                    .Select(n => NormalizeName(PossessiveSuffix().Replace(n, string.Empty)))
+                    .Distinct()
+                    .ToList();
+                appointment.People = PeopleList.Join(names);
+                appointment.Summary = $"{GetPronoun(names)} {appointment.Summary[match.Length..]}";
+            }
         }
     }
 
@@ -199,4 +203,33 @@ internal static class AppointmentEntityExtensions
 
         appointment.NextTravelTimeUpdate = appointment.NextAnnouncementType == -1 ? null : DateTime.MinValue;
     }
+
+    private static string NormalizeName(string name)
+    {
+        foreach (var knownName in new[] { Chris, Melissa, Mayson })
+        {
+            if (name.CaseInsensitiveEquals(knownName))
+            {
+                return knownName;
+            }
+        }
+
+        return name;
+    }
+
+    private static string GetPronoun(List<string> names)
+    {
+        if (names.Count > 1)
+        {
+            return "their";
+        }
+
+        return names[0] == Melissa ? "her" : "his";
+    }
+
+    [GeneratedRegex(@"['’]s?$")]
+    private static partial Regex PossessiveSuffix();
+
+    [GeneratedRegex(@"^(?<names>(?:chris|melissa|mayson)(?:['’]s?)?(?:\s*(?:,|&|\band\b)\s*(?:chris|melissa|mayson))*)['’]s?\s+", RegexOptions.IgnoreCase)]
+    private static partial Regex PossessiveSummary();
 }

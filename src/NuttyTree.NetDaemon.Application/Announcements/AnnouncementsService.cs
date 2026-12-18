@@ -1,5 +1,6 @@
 ﻿using Microsoft.Extensions.Hosting;
 using NuttyTree.NetDaemon.Application.Announcements.Models;
+using NuttyTree.NetDaemon.Application.People;
 using NuttyTree.NetDaemon.Infrastructure.HomeAssistant;
 using NuttyTree.NetDaemon.Infrastructure.RateLimiting;
 
@@ -183,8 +184,9 @@ internal sealed class AnnouncementsService : IAnnouncementsService, IAnnouncemen
                         await rateLimiter.WaitAsync(applicationStopping);
                         if (disabledUntil == null || nextAnnouncement.Priority == AnnouncementPriority.Critical)
                         {
-                            if (nextAnnouncement.Person == null
-                                || haContext?.GetState($"person.{nextAnnouncement.Person.ToLowerInvariant()}")?.State?.CaseInsensitiveEquals("home") == true)
+                            // An announcement for people is only made if at least one of them is home
+                            if (nextAnnouncement.People.Count == 0
+                                || haContext?.GetPeopleAtHome(nextAnnouncement.People).Count > 0)
                             {
                                 var message = nextAnnouncement.Type switch
                                 {

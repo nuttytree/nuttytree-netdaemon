@@ -7,6 +7,7 @@ using NuttyTree.NetDaemon.Application.Announcements.Models;
 using NuttyTree.NetDaemon.Application.AppointmentReminders.Extensions;
 using NuttyTree.NetDaemon.Application.AppointmentReminders.Models;
 using NuttyTree.NetDaemon.Application.AppointmentReminders.Options;
+using NuttyTree.NetDaemon.Application.People;
 using NuttyTree.NetDaemon.ExternalServices.Nominatim;
 using NuttyTree.NetDaemon.Infrastructure.Database;
 using NuttyTree.NetDaemon.Infrastructure.Database.Entities;
@@ -34,6 +35,8 @@ internal sealed class AppointmentRemindersApp : IDisposable
     private readonly IGoogleTravelTimes googleTravelTimes;
 
     private readonly IAnnouncementsService announcementsService;
+
+    private readonly IHaContext haContext;
 
     private readonly IServices homeAssistantServices;
 
@@ -69,6 +72,7 @@ internal sealed class AppointmentRemindersApp : IDisposable
         this.addressGeocoder = addressGeocoder;
         this.googleTravelTimes = googleTravelTimes;
         this.announcementsService = announcementsService;
+        this.haContext = haContext;
         this.homeAssistantServices = homeAssistantServices;
         applicationStopping = applicationLifetime.ApplicationStopping;
         this.logger = logger;
@@ -127,7 +131,7 @@ internal sealed class AppointmentRemindersApp : IDisposable
                             homeAssistantAppointment.Start);
 
                         appointment = homeAssistantAppointment.ToAppointmentEntity();
-                        appointment.SetAppointmentPerson();
+                        appointment.SetAppointmentPeople();
                         var coordinates = appointment.GetKnownLocationCoordinates(options)
                             ?? (await addressGeocoder.GetAddressLocationFromAddressAsync(appointment.Location, options.HomeLocation))?.Location;
                         if (coordinates != null)
@@ -154,7 +158,7 @@ internal sealed class AppointmentRemindersApp : IDisposable
                             homeAssistantAppointment.Start);
 
                         appointment.Update(homeAssistantAppointment);
-                        appointment.SetAppointmentPerson();
+                        appointment.SetAppointmentPeople();
                         appointment.SetAppointmentReminderOptions(options);
 
                         await dbContext.SaveChangesAsync(cancellationToken);
@@ -292,11 +296,14 @@ internal sealed class AppointmentRemindersApp : IDisposable
                         appointmentToAnnounce.Summary,
                         appointmentToAnnounce.StartDateTime);
 
+                    // Only the people that are home are told they need to leave, the announcement is not made if none of them are home
+                    var people = appointmentToAnnounce.GetPeople();
+                    var peopleAtHome = haContext.GetPeopleAtHome(people);
                     await announcementsService.SendAnnouncementAsync(
-                        appointmentToAnnounce.GetReminderMessage(options),
+                        appointmentToAnnounce.GetReminderMessage(options, peopleAtHome.Count > 0 ? peopleAtHome : people),
                         AnnouncementType.Reminder,
                         appointmentToAnnounce.Priority ? AnnouncementPriority.Critical : AnnouncementPriority.Information,
-                        appointmentToAnnounce.Person,
+                        PeopleList.Join(people),
                         cancellationToken);
                 }
 
