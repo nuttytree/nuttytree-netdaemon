@@ -62,7 +62,7 @@ internal static class AppointmentEntityExtensions
             throw new InvalidOperationException("Not the same appointment");
         }
 
-        return existing.Description != updated.Description || existing.EndDateTime != updated.End;
+        return existing.Description != updated.Description;
     }
 
     public static AppointmentEntity Update(this AppointmentEntity existing, Appointment updated)
@@ -73,7 +73,6 @@ internal static class AppointmentEntityExtensions
         }
 
         existing.Description = updated.Description;
-        existing.EndDateTime = updated.End;
         existing.IsAllDay = updated.IsAllDay;
 
         return existing;
@@ -166,74 +165,39 @@ internal static class AppointmentEntityExtensions
 
     public static void SetAppointmentReminderOptions(this AppointmentEntity appointment, AppointmentRemindersOptions options)
     {
-        var startReminder = appointment.GetStartReminder();
-        var endReminder = appointment.GetEndReminder();
-
-        if (appointment.Person == Mayson)
-        {
-            // We are going to work on reducing announcements before we introduce more announcements
-            //endReminder.SetDefaultAnnouncementTypes(AnnouncementType.FifteenMinutes, AnnouncementType.Now);
-        }
-
         if (appointment.GetLocationCoordinates().Equals(options.HomeLocation))
         {
-            startReminder.ArriveLeadMinutes ??= 0;
+            appointment.ArriveLeadMinutes ??= 0;
         }
 
-        startReminder.SetDefaultAnnouncementTypes(120, 60, 30, 15, 0);
-        startReminder.ArriveLeadMinutes ??= options.DefaultStartLeadMinutes;
-        endReminder.SetDefaultAnnouncementTypes();
-        endReminder.ArriveLeadMinutes ??= options.DefaultEndLeadMinutes;
+        appointment.SetDefaultAnnouncementTypes(120, 60, 30, 15, 0);
+        appointment.ArriveLeadMinutes ??= options.DefaultStartLeadMinutes;
 
         if (appointment.Calendar == FamilyCalendarEntityId)
         {
             if (appointment.TryGetOverrideValue("Reminders", out var reminders))
             {
-                startReminder.AnnouncementTypes = reminders;
+                appointment.AnnouncementTypes = reminders;
             }
 
             if (appointment.TryGetIntOverrideValue("LeadTime", out var leadTime))
             {
-                startReminder.ArriveLeadMinutes = leadTime;
+                appointment.ArriveLeadMinutes = leadTime;
             }
 
             if (appointment.TryGetBoolOverrideValue("Priority", out var priority))
             {
-                startReminder.Priority = priority;
-            }
-
-            if (appointment.TryGetOverrideValue("EndReminders", out var endReminders))
-            {
-                endReminder.AnnouncementTypes = endReminders;
-            }
-
-            if (appointment.TryGetIntOverrideValue("EndLeadTime", out var endLeadTime))
-            {
-                endReminder.ArriveLeadMinutes = endLeadTime;
-            }
-
-            if (appointment.TryGetBoolOverrideValue("EndPriority", out var endPriority))
-            {
-                endReminder.Priority = endPriority;
+                appointment.Priority = priority;
             }
         }
 
         if (appointment.Calendar == ScoutsCalendarEntityId && !string.IsNullOrWhiteSpace(options.IgnoreScoutsAppointmntRegex) && new Regex(options.IgnoreScoutsAppointmntRegex).IsMatch(appointment.Summary))
         {
-            startReminder.Cancel();
-            endReminder.Cancel();
+            appointment.CancelReminder();
         }
 
-        startReminder.SetNextAnnouncementType();
-        endReminder.SetNextAnnouncementType();
+        appointment.SetNextAnnouncementType();
 
-        startReminder.NextTravelTimeUpdate = startReminder.NextAnnouncementType == -1 ? null : DateTime.MinValue;
-        endReminder.NextTravelTimeUpdate = endReminder.NextAnnouncementType == -1 ? null : DateTime.MinValue;
+        appointment.NextTravelTimeUpdate = appointment.NextAnnouncementType == -1 ? null : DateTime.MinValue;
     }
-
-    public static AppointmentReminderEntity GetStartReminder(this AppointmentEntity appointment)
-        => appointment.Reminders.First(r => r.Type == ReminderType.Start);
-
-    public static AppointmentReminderEntity GetEndReminder(this AppointmentEntity appointment)
-        => appointment.Reminders.First(r => r.Type == ReminderType.End);
 }

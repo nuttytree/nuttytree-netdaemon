@@ -12,19 +12,10 @@ public class NuttyDbContext : DbContext
 
     public virtual DbSet<AppointmentEntity> Appointments { get; set; } = null!;
 
-    public virtual DbSet<AppointmentReminderEntity> AppointmentReminders { get; set; } = null!;
-
     public virtual DbSet<ToDoListItemEntity> ToDoListItems { get; set; } = null!;
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        modelBuilder.Entity<AppointmentEntity>(entity =>
-        {
-            entity.HasMany(e => e.Reminders)
-                .WithOne(r => r.Appointment)
-                .OnDelete(DeleteBehavior.Cascade);
-        });
-
         modelBuilder.Entity<ToDoListItemEntity>(entity =>
         {
             entity.HasAlternateKey(e => e.Uid);

@@ -9,7 +9,7 @@ using Xunit;
 
 namespace NuttyTree.NetDaemon.Application.UnitTests.AppointmentReminders;
 
-public class AppointmentReminderEntityExtensions_Tests
+public class AppointmentReminderExtensions_Tests
 {
     private static readonly DateTime Start = new(2030, 1, 1, 12, 0, 0, DateTimeKind.Utc);
 
@@ -20,14 +20,14 @@ public class AppointmentReminderEntityExtensions_Tests
     private readonly AppointmentRemindersOptions options = new() { HomeLocation = Home };
 
     [Fact]
-    public void Cancel_ClearsAnnouncementAndTravelTimeUpdate()
+    public void CancelReminder_ClearsAnnouncementAndTravelTimeUpdate()
     {
         var reminder = CreateReminder();
         reminder.NextAnnouncementType = 30;
         reminder.NextAnnouncement = Start;
         reminder.NextTravelTimeUpdate = Start;
 
-        reminder.Cancel();
+        reminder.CancelReminder();
 
         Assert.Equal(-1, reminder.NextAnnouncementType);
         Assert.Null(reminder.NextAnnouncement);
@@ -40,14 +40,6 @@ public class AppointmentReminderEntityExtensions_Tests
         var reminder = CreateReminder(leadMinutes: 5);
 
         Assert.Equal(Start.AddMinutes(-5), reminder.GetArriveDateTime());
-    }
-
-    [Fact]
-    public void GetArriveDateTime_EndReminder_IsEndMinusLeadMinutes()
-    {
-        var reminder = CreateReminder(ReminderType.End, leadMinutes: 10);
-
-        Assert.Equal(Start.AddHours(1).AddMinutes(-10), reminder.GetArriveDateTime());
     }
 
     [Fact]
@@ -166,8 +158,8 @@ public class AppointmentReminderEntityExtensions_Tests
         var reminder = CreateReminder(leadMinutes: 0);
         reminder.NextAnnouncementType = 30;
         var lastLookup = DateTime.UtcNow.AddMinutes(-10);
-        reminder.Appointment.LocationLookupAttempts = 2;
-        reminder.Appointment.LastLocationLookup = lastLookup;
+        reminder.LocationLookupAttempts = 2;
+        reminder.LastLocationLookup = lastLookup;
 
         reminder.SetLocationNotFound();
 
@@ -180,8 +172,8 @@ public class AppointmentReminderEntityExtensions_Tests
     {
         var reminder = CreateReminder(leadMinutes: 0);
         reminder.NextAnnouncementType = 30;
-        reminder.Appointment.LocationLookupAttempts = 5;
-        reminder.Appointment.LastLocationLookup = DateTime.UtcNow;
+        reminder.LocationLookupAttempts = 5;
+        reminder.LastLocationLookup = DateTime.UtcNow;
 
         reminder.SetLocationNotFound();
 
@@ -297,8 +289,7 @@ public class AppointmentReminderEntityExtensions_Tests
             reminder.GetReminderMessage(options));
     }
 
-    private static AppointmentReminderEntity CreateReminder(
-        ReminderType type = ReminderType.Start,
+    private static AppointmentEntity CreateReminder(
         int? leadMinutes = null,
         LocationCoordinates? location = null,
         string summary = "event",
@@ -306,18 +297,12 @@ public class AppointmentReminderEntityExtensions_Tests
         DateTime? start = null)
     {
         var startTime = start ?? Start;
-        var appointment = new AppointmentEntity("id", "calendar.family", summary, null, null, startTime, startTime.AddHours(1), false)
+        return new AppointmentEntity("id", "calendar.family", summary, null, null, startTime, false)
         {
             Person = person,
             Latitude = location?.Latitude,
             Longitude = location?.Longitude,
-        };
-        var reminder = new AppointmentReminderEntity($"id-{type}", type)
-        {
             ArriveLeadMinutes = leadMinutes,
-            Appointment = appointment,
         };
-        appointment.Reminders.Add(reminder);
-        return reminder;
     }
 }

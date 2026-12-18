@@ -16,7 +16,5 @@ internal sealed class AppointmentRemindersOptions
 
     public int DefaultStartLeadMinutes { get; set; } = 5;
 
-    public int DefaultEndLeadMinutes { get; set; }
-
     public bool NotificationOfExceptions { get; set; } = true;
 }

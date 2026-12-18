@@ -20,15 +20,7 @@ internal static partial class AppoinmentExtensions
             HtmlToPlainText(appointment.Description),
             appointment.Location,
             appointment.Start,
-            appointment.End,
-            appointment.IsAllDay)
-        {
-            Reminders = new List<AppointmentReminderEntity>
-            {
-                new($"{appointment.Id}-Start", ReminderType.Start),
-                new($"{appointment.Id}-End", ReminderType.End),
-            }
-        };
+            appointment.IsAllDay);
 
     private static string HtmlToPlainText(string? html)
     {
