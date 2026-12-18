@@ -12,7 +12,11 @@ using NetDaemon.HassModel;
 using NetDaemon.HassModel.Entities;
 using NuttyTree.NetDaemon.Application.Announcements;
 using NuttyTree.NetDaemon.Application.Announcements.Models;
+using NuttyTree.NetDaemon.Application.AppointmentReminders;
+using NuttyTree.NetDaemon.Application.AppointmentReminders.Options;
+using NuttyTree.NetDaemon.Infrastructure.Database.Entities;
 using NuttyTree.NetDaemon.Infrastructure.HomeAssistant;
+using NuttyTree.NetDaemon.Infrastructure.HomeAssistant.Models;
 using NuttyTree.NetDaemon.Infrastructure.RateLimiting;
 using Xunit;
 
@@ -129,6 +133,47 @@ public class AnnouncementsService_Tests
         VerifyAnnouncementSent(Times.Never);
     }
 
+    [Theory]
+    [InlineData("home", "home", "Chris and Melissa need to leave for Dinner in approximately 30 minutes")]
+    [InlineData("work", "home", "Melissa needs to leave for Dinner in approximately 30 minutes")]
+    [InlineData("home", "not_home", "Chris needs to leave for Dinner in approximately 30 minutes")]
+    public async Task ReminderForSeveralPeople_IsSpokenAndOnlyNamesThePeopleThatAreHome(string chrisState, string melissaState, string expectedMessage)
+    {
+        // Arrange
+        Arrange();
+        var group = CreateReminderGroup(chrisState, melissaState);
+
+        // Act
+        var (message, people) = group.GetAnnouncement(new AppointmentRemindersOptions { HomeLocation = new LocationCoordinates { Latitude = 44.0, Longitude = -93.0 } }, haContext.Object);
+        await announcementsService.SendAnnouncementAsync(message, AnnouncementType.Reminder, person: people, cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert, the reminder starts with something that is picked at random
+        haContext.Verify(
+            x => x.CallService(
+                "notify",
+                "send_message",
+                It.IsAny<ServiceTarget>(),
+                It.Is<NotifySendMessageParameters>(p => p.Message!.EndsWith(expectedMessage, StringComparison.Ordinal))),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task ReminderForSeveralPeople_NobodyIsHome_NothingIsSpoken()
+    {
+        // Arrange
+        Arrange();
+        var group = CreateReminderGroup("work", "not_home");
+
+        // Act
+        var (message, people) = group.GetAnnouncement(new AppointmentRemindersOptions { HomeLocation = new LocationCoordinates { Latitude = 44.0, Longitude = -93.0 } }, haContext.Object);
+        await announcementsService.SendAnnouncementAsync(message, AnnouncementType.Reminder, person: people, cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert
+        haContext.Verify(
+            x => x.CallService("notify", "send_message", It.IsAny<ServiceTarget>(), It.IsAny<NotifySendMessageParameters>()),
+            Times.Never);
+    }
+
     [Fact]
     public async Task SendAnnouncement_AnnouncementsAreDisabled_AnnouncementIsNotSent()
     {
@@ -241,6 +286,21 @@ public class AnnouncementsService_Tests
         {
             announcementsService.DisableAnnouncements(1);
         }
+    }
+
+    private ReminderGroup CreateReminderGroup(string chrisState, string melissaState)
+    {
+        haContext.Setup(x => x.GetState("person.chris")).Returns(new EntityState { State = chrisState });
+        haContext.Setup(x => x.GetState("person.melissa")).Returns(new EntityState { State = melissaState });
+        var appointment = new AppointmentEntity("id", "calendar.family", "Dinner", null, "Somewhere", DateTime.UtcNow.AddHours(1))
+        {
+            People = "Chris,Melissa",
+            Latitude = 45.0,
+            Longitude = -94.0,
+            TravelMinutes = 10,
+            NextAnnouncementType = 30,
+        };
+        return new ReminderGroup(appointment, [appointment], ["Chris", "Melissa"], false, false);
     }
 
     private void VerifyAnnouncementSent(Func<Times> times = null)

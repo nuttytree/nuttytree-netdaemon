@@ -308,14 +308,12 @@ internal sealed class AppointmentRemindersApp : IDisposable
                             appointmentToAnnounce.Summary,
                             appointmentToAnnounce.StartDateTime);
 
-                        // Only the people that are home are told they need to leave, the announcement is not made if none of them are home
-                        var people = group.IsGeneric ? [] : group.People;
-                        var peopleAtHome = haContext.GetPeopleAtHome(people);
+                        var (message, people) = group.GetAnnouncement(options, haContext);
                         await announcementsService.SendAnnouncementAsync(
-                            appointmentToAnnounce.GetReminderMessage(options, peopleAtHome.Count > 0 ? peopleAtHome : people, group.Appointments.Select(a => a.Summary).ToList()),
+                            message,
                             AnnouncementType.Reminder,
                             group.Priority ? AnnouncementPriority.Critical : AnnouncementPriority.Information,
-                            PeopleList.Join(people),
+                            people,
                             cancellationToken);
                     }
                     else
