@@ -196,6 +196,78 @@ public class AnnouncementsService_Tests
     }
 
     [Fact]
+    public async Task SendAnnouncement_DevicesEverywhereIsUnavailable_IsMadeOnTheSpeakersInstead()
+    {
+        // Arrange, Alexa devices that are offline make the announce entity of all of the devices unavailable
+        Arrange();
+        haContext.Setup(x => x.GetState(entities.Notify.DevicesEverywhereAnnounce.EntityId))
+            .Returns(new EntityState { State = "unavailable" });
+
+        // Act
+        await announcementsService.SendAnnouncementAsync(testMessage, cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert
+        VerifyAnnouncementSentTo(entities.Notify.SpeakersEverywhereAnnounce.EntityId);
+        VerifyAnnouncementSent(Times.Never);
+    }
+
+    [Fact]
+    public async Task SendAnnouncement_DevicesEverywhereDoesNotExist_IsMadeOnTheSpeakersInstead()
+    {
+        Arrange();
+        haContext.Setup(x => x.GetState(entities.Notify.DevicesEverywhereAnnounce.EntityId))
+            .Returns((EntityState)null);
+
+        await announcementsService.SendAnnouncementAsync(testMessage, cancellationToken: TestContext.Current.CancellationToken);
+
+        VerifyAnnouncementSentTo(entities.Notify.SpeakersEverywhereAnnounce.EntityId);
+    }
+
+    [Fact]
+    public async Task SendAnnouncement_DevicesEverywhereIsAvailable_IsNotMadeOnTheSpeakers()
+    {
+        Arrange();
+
+        await announcementsService.SendAnnouncementAsync(testMessage, cancellationToken: TestContext.Current.CancellationToken);
+
+        VerifyAnnouncementSent();
+        VerifyAnnouncementSentTo(entities.Notify.SpeakersEverywhereAnnounce.EntityId, Times.Never);
+    }
+
+    [Fact]
+    public async Task SendAnnouncement_NoAnnounceEntityIsAvailable_NothingIsSent()
+    {
+        Arrange();
+        haContext.Setup(x => x.GetState(entities.Notify.DevicesEverywhereAnnounce.EntityId))
+            .Returns(new EntityState { State = "unavailable" });
+        haContext.Setup(x => x.GetState(entities.Notify.SpeakersEverywhereAnnounce.EntityId))
+            .Returns(new EntityState { State = "unavailable" });
+
+        await announcementsService.SendAnnouncementAsync(testMessage, cancellationToken: TestContext.Current.CancellationToken);
+
+        haContext.Verify(
+            x => x.CallService("notify", "send_message", It.IsAny<ServiceTarget>(), It.IsAny<NotifySendMessageParameters>()),
+            Times.Never);
+    }
+
+    [Theory]
+    [InlineData("unknown", "unknown", "preferred")]
+    [InlineData("2030-01-01T00:00:00+00:00", "unavailable", "preferred")]
+    [InlineData("unavailable", "unknown", "fallback")]
+    [InlineData("Unavailable", "2030-01-01T00:00:00+00:00", "fallback")]
+    [InlineData(null, "unknown", "fallback")]
+    [InlineData("unavailable", "unavailable", null)]
+    [InlineData(null, null, null)]
+    public void ChooseAnnounceEntity_IsThePreferredEntityWhenItIsAvailableAndOtherwiseTheFallback(string preferredState, string fallbackState, string expected)
+    {
+        var states = new System.Collections.Generic.Dictionary<string, string> { ["preferred"] = preferredState, ["fallback"] = fallbackState };
+
+        var entityId = AnnouncementsService.ChooseAnnounceEntity("preferred", "fallback", id => states[id]);
+
+        Assert.Equal(expected, entityId);
+    }
+
+    [Fact]
     public async Task SendAnnouncement_AnnouncementsAreDisabled_AnnouncementIsNotSent()
     {
         // Arrange
@@ -276,6 +348,10 @@ public class AnnouncementsService_Tests
             .Returns(eventsSubject);
 
         entities = new Entities(haContext.Object);
+        haContext.Setup(x => x.GetState(entities.Notify.DevicesEverywhereAnnounce.EntityId))
+            .Returns(new EntityState { State = "unknown" });
+        haContext.Setup(x => x.GetState(entities.Notify.SpeakersEverywhereAnnounce.EntityId))
+            .Returns(new EntityState { State = "2030-01-01T00:00:00+00:00" });
         haContext.Setup(x => x.GetState(entities.Sensor.HouseMode.EntityId))
             .Returns(new EntityState { State = houseModeIsDay ? "Day" : faker.Random.AlphaNumeric(5) });
         haContext.Setup(x => x.GetState(entities.BinarySensor.MelissaIsInBed.EntityId))
@@ -328,11 +404,14 @@ public class AnnouncementsService_Tests
     }
 
     private void VerifyAnnouncementSent(Func<Times> times = null)
+        => VerifyAnnouncementSentTo(entities.Notify.DevicesEverywhereAnnounce.EntityId, times);
+
+    private void VerifyAnnouncementSentTo(string entityId, Func<Times> times = null)
         => haContext.Verify(
             x => x.CallService(
                 "notify",
                 "send_message",
-                It.Is<ServiceTarget>(t => t.EntityIds.Count == 1 && t.EntityIds.Contains(entities.Notify.DevicesEverywhereAnnounce.EntityId)),
+                It.Is<ServiceTarget>(t => t.EntityIds.Count == 1 && t.EntityIds.Contains(entityId)),
                 It.Is<NotifySendMessageParameters>(p => p.Message == testMessage)),
             times ?? Times.Once);
 }

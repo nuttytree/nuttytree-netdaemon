@@ -135,6 +135,14 @@ internal sealed class AnnouncementsService : IAnnouncementsService, IAnnouncemen
         delayedAnnouncementDue?.Dispose();
     }
 
+    // The announce entity of all of the Alexa devices is unavailable when some of the devices are offline, and a message sent to an
+    // unavailable entity is lost without an error. The announce entity of the speakers is used when it is the one that is available.
+    internal static string? ChooseAnnounceEntity(string preferred, string fallback, Func<string, string?> getState)
+        => IsAvailable(getState(preferred)) ? preferred : IsAvailable(getState(fallback)) ? fallback : null;
+
+    private static bool IsAvailable(string? state)
+        => state != null && !state.CaseInsensitiveEquals("unavailable");
+
     private void HandleStateChanges()
     {
         if (homeAssistantEntities != null
@@ -159,6 +167,32 @@ internal sealed class AnnouncementsService : IAnnouncementsService, IAnnouncemen
         announcements.Add(announcement);
         nextAnnouncementAvailable.TrySetResult();
         return announcement;
+    }
+
+    private void SendToSpeakers(string message)
+    {
+        if (homeAssistantEntities == null || homeAssistantServices == null || haContext == null)
+        {
+            return;
+        }
+
+        var preferred = homeAssistantEntities.Notify.DevicesEverywhereAnnounce.EntityId;
+        var fallback = homeAssistantEntities.Notify.SpeakersEverywhereAnnounce.EntityId;
+        var entityId = ChooseAnnounceEntity(preferred, fallback, id => haContext.GetState(id)?.State);
+        if (entityId == null)
+        {
+            logger.LogWarning("Neither {Preferred} nor {Fallback} is available so the announcement was not made: {Message}", preferred, fallback, message);
+            return;
+        }
+
+        if (entityId != preferred)
+        {
+            logger.LogWarning("{Preferred} is not available so the announcement is made on {Fallback}", preferred, fallback);
+        }
+
+        homeAssistantServices.Notify.SendMessage(
+            new ServiceTarget { EntityIds = [entityId] },
+            new NotifySendMessageParameters { Message = message });
     }
 
     private async Task SendAnnouncementsAsync()
@@ -194,9 +228,7 @@ internal sealed class AnnouncementsService : IAnnouncementsService, IAnnouncemen
                                     _ => string.Empty,
                                 };
                                 message += nextAnnouncement.Message;
-                                homeAssistantServices?.Notify.SendMessage(
-                                    new ServiceTarget { EntityIds = [homeAssistantEntities!.Notify.DevicesEverywhereAnnounce.EntityId] },
-                                    new NotifySendMessageParameters { Message = message });
+                                SendToSpeakers(message);
                             }
                         }
 
