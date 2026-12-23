@@ -9,7 +9,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="11.0.1" />
     <PackageReference Include="Microsoft.Extensions.Caching.SqlServer" Version="11.0.1" />
-    <PackageReference Include="NetDaemon.HassModel" Version="26.48.1" />
+    <PackageReference Include="NetDaemon.HassModel" Version="26.51.0" />
     <PackageReference Include="Microsoft.Data.SqlClient" Version="8.0.0" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.1">
       <PrivateAssets>all</PrivateAssets>
