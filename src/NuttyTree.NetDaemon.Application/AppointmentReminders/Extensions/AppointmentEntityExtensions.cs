@@ -89,6 +89,10 @@ internal static partial class AppointmentEntityExtensions
         {
             appointment.People = Mayson;
         }
+        else if (appointment.Calendar == ChurchCalendarEntityId)
+        {
+            appointment.People = Chris;
+        }
         else if (appointment.TryGetOverrideValue("People", out var people) || appointment.TryGetOverrideValue("Person", out people))
         {
             appointment.People = PeopleList.Join(PeopleList.Order(PeopleList.Parse(people).Select(NormalizeName)));
@@ -112,6 +116,11 @@ internal static partial class AppointmentEntityExtensions
 
     public static LocationCoordinates? GetKnownLocationCoordinates(this AppointmentEntity appointment, AppointmentRemindersOptions options)
     {
+        if (appointment.Calendar == ChurchCalendarEntityId)
+        {
+            return RidgewoodChurchLocation;
+        }
+
         if (appointment.Calendar == FamilyCalendarEntityId &&
             (appointment.Location!.Replace(" ", string.Empty, StringComparison.Ordinal)
                 !.Contains(options.HomeAddress!.Replace(" ", string.Empty, StringComparison.Ordinal), StringComparison.OrdinalIgnoreCase)

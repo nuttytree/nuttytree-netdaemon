@@ -8,6 +8,10 @@ internal static class AppointmentConstants
 
     public const string ScoutsCalendarEntityId = "calendar.troop_479";
 
+    public const string ChurchCalendarEntityId = "calendar.chris_church";
+
+    public const string RidgewoodChurchName = "Ridgewood Church";
+
     public const string Chris = nameof(Chris);
 
     public const string Melissa = nameof(Melissa);

@@ -38,6 +38,14 @@ public class GetKnownLocationCoordinates_Tests
         Assert.Same(RidgewoodChurchLocation, Create(Family, location).GetKnownLocationCoordinates(options));
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("Somewhere else")]
+    public void ChurchCalendar_AnyLocation_ReturnsChurchLocation(string location)
+    {
+        Assert.Same(RidgewoodChurchLocation, Create(ChurchCalendarEntityId, location).GetKnownLocationCoordinates(options));
+    }
+
     [Fact]
     public void FamilyCalendar_OtherLocation_ReturnsNull()
     {
