@@ -100,11 +100,11 @@ internal sealed class AppointmentRemindersApp : IDisposable
         {
             using var scope = serviceScopeFactory.CreateScope();
             var dbContext = scope.ServiceProvider.GetRequiredService<NuttyDbContext>();
-            foreach (var calendar in new[] { homeAssistantEntities.Calendar.Family, homeAssistantEntities.Calendar.Troop479 })
+            foreach (var calendar in new[] { homeAssistantEntities.Calendar.Family, homeAssistantEntities.Calendar.Troop479, homeAssistantEntities.Calendar.ChrisChurch })
             {
                 var homeAssistantAppointments = (await calendar
                     .GetEventsAsync(DateTime.Now.AddHours(-1), TimeSpan.FromDays(30)))
-                    .Where(a => !string.IsNullOrWhiteSpace(a.Location))
+                    .Where(a => !string.IsNullOrWhiteSpace(a.Location) || a.Calendar == ChurchCalendarEntityId) // Church events are always at the church
                     .Where(a => !a.IsAllDay) // All day appointments start at midnight so they would be announced in the middle of the night
                     .Where(a => a.Calendar != ScoutsCalendarEntityId)
                     .ToList();
@@ -131,6 +131,11 @@ internal sealed class AppointmentRemindersApp : IDisposable
                             homeAssistantAppointment.Start);
 
                         appointment = homeAssistantAppointment.ToAppointmentEntity();
+                        if (appointment.Calendar == ChurchCalendarEntityId)
+                        {
+                            appointment.Location = RidgewoodChurchName;
+                        }
+
                         appointment.SetAppointmentPeople();
                         var coordinates = appointment.GetKnownLocationCoordinates(options)
                             ?? (await addressGeocoder.GetAddressLocationFromAddressAsync(appointment.Location, options.HomeLocation))?.Location;
