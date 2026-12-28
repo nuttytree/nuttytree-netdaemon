@@ -282,6 +282,46 @@ public class AppointmentExtensions_Tests
         Assert.False(appointment.CanLookUpLocation());
     }
 
+    [Theory]
+    [InlineData("Little Yellow: Nursery (10:20am Service)  - Lead Teacher ", "Little Yellow Nursery")]
+    [InlineData("Coffee Bar - Volunteer - All Drinks ", "Coffee Bar")]
+    [InlineData("Big Blue: Pre-K - Teacher\nSecond line", "Big Blue Pre-K")]
+    [InlineData("Welcome Team", "Welcome Team")]
+    public void SetChurchAssignmentSummary_ChurchCalendar_UsesTheAssignmentFromTheDescription(string description, string expected)
+    {
+        foreach (var calendar in new[] { "calendar.chris_church", "calendar.mayson_church" })
+        {
+            var appointment = CreateEntity(calendar: calendar, summary: "Kids Sunday Morning Programing", description: description);
+
+            appointment.SetChurchAssignmentSummary();
+
+            Assert.Equal(expected, appointment.Summary);
+        }
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("(10:20am Service)")]
+    public void SetChurchAssignmentSummary_NoAssignmentInTheDescription_KeepsTheSummary(string? description)
+    {
+        var appointment = CreateEntity(calendar: "calendar.chris_church", summary: "Kids Sunday Morning Programing", description: description);
+
+        appointment.SetChurchAssignmentSummary();
+
+        Assert.Equal("Kids Sunday Morning Programing", appointment.Summary);
+    }
+
+    [Fact]
+    public void SetChurchAssignmentSummary_OtherCalendar_KeepsTheSummary()
+    {
+        var appointment = CreateEntity(summary: "Dentist", description: "Coffee Bar - Volunteer");
+
+        appointment.SetChurchAssignmentSummary();
+
+        Assert.Equal("Dentist", appointment.Summary);
+    }
+
     private static AppointmentEntity CreateEntity(
         string id = "id",
         string calendar = "calendar.family",

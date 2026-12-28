@@ -1,4 +1,4 @@
-﻿using NuttyTree.NetDaemon.Infrastructure.HomeAssistant.Models;
+using NuttyTree.NetDaemon.Infrastructure.HomeAssistant.Models;
 
 namespace NuttyTree.NetDaemon.Application.AppointmentReminders;
 
@@ -8,7 +8,9 @@ internal static class AppointmentConstants
 
     public const string ScoutsCalendarEntityId = "calendar.troop_479";
 
-    public const string ChurchCalendarEntityId = "calendar.chris_church";
+    public const string ChrisChurchCalendarEntityId = "calendar.chris_church";
+
+    public const string MaysonChurchCalendarEntityId = "calendar.mayson_church";
 
     public const string RidgewoodChurchName = "Ridgewood Church";
 
@@ -42,4 +44,7 @@ internal static class AppointmentConstants
     public static readonly LocationCoordinates RidgewoodChurchLocation = new() { Latitude = 44.923126220703125, Longitude = -93.50469207763672 };
 
     public static readonly LocationCoordinates DefaultScoutsLocation = new() { Latitude = 44.83056640625, Longitude = -93.43046569824219 };
+
+    public static bool IsChurchCalendar(string calendar)
+        => calendar == ChrisChurchCalendarEntityId || calendar == MaysonChurchCalendarEntityId;
 }

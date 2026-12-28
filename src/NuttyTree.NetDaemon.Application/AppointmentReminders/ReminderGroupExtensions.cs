@@ -26,7 +26,7 @@ internal static class ReminderGroupExtensions
         var message = group.Anchor.GetReminderMessage(
             options,
             everyoneThatIsHomeIsGoing ? [] : peopleAtHome.Count > 0 ? peopleAtHome : people,
-            group.Appointments.Select(a => a.Summary).ToList());
+            group.Appointments.Select(a => a.Summary).Distinct().ToList());
         return (message, PeopleList.Join(people));
     }
 }

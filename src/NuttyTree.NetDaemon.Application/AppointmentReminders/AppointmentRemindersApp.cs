@@ -7,10 +7,8 @@ using NuttyTree.NetDaemon.Application.Announcements.Models;
 using NuttyTree.NetDaemon.Application.AppointmentReminders.Extensions;
 using NuttyTree.NetDaemon.Application.AppointmentReminders.Models;
 using NuttyTree.NetDaemon.Application.AppointmentReminders.Options;
-using NuttyTree.NetDaemon.Application.People;
 using NuttyTree.NetDaemon.ExternalServices.Nominatim;
 using NuttyTree.NetDaemon.Infrastructure.Database;
-using NuttyTree.NetDaemon.Infrastructure.Database.Entities;
 using NuttyTree.NetDaemon.Infrastructure.HomeAssistant;
 using NuttyTree.NetDaemon.Infrastructure.HomeAssistant.Extensions;
 using NuttyTree.NetDaemon.Infrastructure.HomeAssistant.Models;
@@ -100,11 +98,11 @@ internal sealed class AppointmentRemindersApp : IDisposable
         {
             using var scope = serviceScopeFactory.CreateScope();
             var dbContext = scope.ServiceProvider.GetRequiredService<NuttyDbContext>();
-            foreach (var calendar in new[] { homeAssistantEntities.Calendar.Family, homeAssistantEntities.Calendar.Troop479, homeAssistantEntities.Calendar.ChrisChurch })
+            foreach (var calendar in new[] { homeAssistantEntities.Calendar.Family, homeAssistantEntities.Calendar.Troop479, homeAssistantEntities.Calendar.ChrisChurch, homeAssistantEntities.Calendar.MaysonChurch })
             {
                 var homeAssistantAppointments = (await calendar
                     .GetEventsAsync(DateTime.Now.AddHours(-1), TimeSpan.FromDays(30)))
-                    .Where(a => !string.IsNullOrWhiteSpace(a.Location) || a.Calendar == ChurchCalendarEntityId) // Church events are always at the church
+                    .Where(a => !string.IsNullOrWhiteSpace(a.Location) || IsChurchCalendar(a.Calendar)) // Church events are always at the church
                     .Where(a => !a.IsAllDay) // All day appointments start at midnight so they would be announced in the middle of the night
                     .Where(a => a.Calendar != ScoutsCalendarEntityId)
                     .ToList();
@@ -131,11 +129,12 @@ internal sealed class AppointmentRemindersApp : IDisposable
                             homeAssistantAppointment.Start);
 
                         appointment = homeAssistantAppointment.ToAppointmentEntity();
-                        if (appointment.Calendar == ChurchCalendarEntityId)
+                        if (IsChurchCalendar(appointment.Calendar))
                         {
                             appointment.Location = RidgewoodChurchName;
                         }
 
+                        appointment.SetChurchAssignmentSummary();
                         appointment.SetAppointmentPeople();
                         var coordinates = appointment.GetKnownLocationCoordinates(options)
                             ?? (await addressGeocoder.GetAddressLocationFromAddressAsync(appointment.Location, options.HomeLocation))?.Location;
@@ -163,6 +162,7 @@ internal sealed class AppointmentRemindersApp : IDisposable
                             homeAssistantAppointment.Start);
 
                         appointment.Update(homeAssistantAppointment);
+                        appointment.SetChurchAssignmentSummary();
                         appointment.SetAppointmentPeople();
                         appointment.SetAppointmentReminderOptions(options, haContext);
 

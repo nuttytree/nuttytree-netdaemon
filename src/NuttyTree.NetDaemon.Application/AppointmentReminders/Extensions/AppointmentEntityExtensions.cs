@@ -89,9 +89,13 @@ internal static partial class AppointmentEntityExtensions
         {
             appointment.People = Mayson;
         }
-        else if (appointment.Calendar == ChurchCalendarEntityId)
+        else if (appointment.Calendar == ChrisChurchCalendarEntityId)
         {
             appointment.People = Chris;
+        }
+        else if (appointment.Calendar == MaysonChurchCalendarEntityId)
+        {
+            appointment.People = Mayson;
         }
         else if (appointment.TryGetOverrideValue("People", out var people) || appointment.TryGetOverrideValue("Person", out people))
         {
@@ -114,9 +118,40 @@ internal static partial class AppointmentEntityExtensions
         }
     }
 
+    // The summary of a church event is generic ("Kids Sunday Morning Programing") but its description says what is being done:
+    // "Little Yellow: Nursery (10:20am Service)  - Lead Teacher" is announced as "Little Yellow Nursery"
+    public static void SetChurchAssignmentSummary(this AppointmentEntity appointment)
+    {
+        if (!IsChurchCalendar(appointment.Calendar))
+        {
+            return;
+        }
+
+        var firstLine = appointment.Description?
+            .Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .FirstOrDefault();
+        if (firstLine == null)
+        {
+            return;
+        }
+
+        var name = Parentheses().Replace(firstLine, " ");
+        var roleStart = name.IndexOf(" - ", StringComparison.Ordinal);
+        if (roleStart >= 0)
+        {
+            name = name[..roleStart];
+        }
+
+        name = string.Join(' ', name.Replace(':', ' ').Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        if (name.Length > 0)
+        {
+            appointment.Summary = name;
+        }
+    }
+
     public static LocationCoordinates? GetKnownLocationCoordinates(this AppointmentEntity appointment, AppointmentRemindersOptions options)
     {
-        if (appointment.Calendar == ChurchCalendarEntityId)
+        if (IsChurchCalendar(appointment.Calendar))
         {
             return RidgewoodChurchLocation;
         }
@@ -227,6 +262,9 @@ internal static partial class AppointmentEntityExtensions
 
         return names[0] == Melissa ? "her" : "his";
     }
+
+    [GeneratedRegex(@"\([^)]*\)")]
+    private static partial Regex Parentheses();
 
     [GeneratedRegex(@"['’]s?$")]
     private static partial Regex PossessiveSuffix();
