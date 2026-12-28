@@ -39,11 +39,13 @@ public class GetKnownLocationCoordinates_Tests
     }
 
     [Theory]
-    [InlineData("")]
-    [InlineData("Somewhere else")]
-    public void ChurchCalendar_AnyLocation_ReturnsChurchLocation(string location)
+    [InlineData(ChrisChurchCalendarEntityId, "")]
+    [InlineData(ChrisChurchCalendarEntityId, "Somewhere else")]
+    [InlineData(MaysonChurchCalendarEntityId, "")]
+    [InlineData(MaysonChurchCalendarEntityId, "Somewhere else")]
+    public void ChurchCalendar_AnyLocation_ReturnsChurchLocation(string calendar, string location)
     {
-        Assert.Same(RidgewoodChurchLocation, Create(ChurchCalendarEntityId, location).GetKnownLocationCoordinates(options));
+        Assert.Same(RidgewoodChurchLocation, Create(calendar, location).GetKnownLocationCoordinates(options));
     }
 
     [Fact]

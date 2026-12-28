@@ -384,6 +384,33 @@ public class AppointmentGrouping_Tests
         Assert.Empty(AppointmentGrouping.GetReminderGroups([], Home));
     }
 
+    [Fact]
+    public void ChrisNurseryArrivalAndProgram_OnlyTheArrivalIsAnnounced()
+    {
+        // Arrive in the classroom 10:05-10:35 and the program 10:20-11:20, the program starts while Chris is already at church
+        var arrive = Create("arrive", "Little Yellow Nursery", Sunday(10, 5), Sunday(10, 35), "Chris");
+        var program = Create("program", "Little Yellow Nursery", Sunday(10, 20), Sunday(11, 20), "Chris");
+
+        var groups = AppointmentGrouping.GetReminderGroups([program, arrive], Home);
+
+        var group = Assert.Single(groups.Values);
+        Assert.Same(arrive, group.Anchor);
+        Assert.Equal(["Little Yellow Nursery"], group.Appointments.Select(a => a.Summary));
+    }
+
+    [Fact]
+    public void MaysonCoffeeBarRehearsalAndService_OnlyTheRehearsalIsAnnounced()
+    {
+        var rehearsal = Create("rehearsal", "Coffee Bar", Sunday(7, 30), Sunday(9, 45), "Mayson");
+        var service = Create("service", "Coffee Bar", Sunday(9, 0), Sunday(10, 0), "Mayson");
+
+        var groups = AppointmentGrouping.GetReminderGroups([service, rehearsal], Home);
+
+        var group = Assert.Single(groups.Values);
+        Assert.Same(rehearsal, group.Anchor);
+        Assert.Equal(["Coffee Bar"], group.Appointments.Select(a => a.Summary));
+    }
+
     // A time on the Sunday, the local time is 6 hours behind UTC
     private static DateTime Sunday(int hour, int minute) => new(2030, 1, 6, hour + 6, minute, 0, DateTimeKind.Utc);
 
